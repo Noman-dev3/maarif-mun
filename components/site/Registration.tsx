@@ -6,10 +6,10 @@ import { committeeLabel, type Committee } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { callFn } from "@/lib/supabase";
 import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
-import { Logo, SectionHead } from "./ui";
+import { Logo, SectionHead, waLink, WhatsAppIcon } from "./ui";
 
-type Form = { name: string; email: string; whatsapp: string; institution: string; category: string; regType: string; committee: string; seat: string; experience: string };
-const EMPTY: Form = { name: "", email: "", whatsapp: "", institution: "", category: "", regType: "", committee: "", seat: "", experience: "" };
+type Form = { name: string; email: string; whatsapp: string; institution: string; category: string; age: string; committee: string; seat: string; experience: string };
+const EMPTY: Form = { name: "", email: "", whatsapp: "", institution: "", category: "", age: "", committee: "", seat: "", experience: "" };
 type Errors = Partial<Record<keyof Form, string>>;
 
 /** Committees a category may request: its own committees plus the Open Category ones. */
@@ -23,7 +23,7 @@ function validate(f: Form): Errors {
   if (d.length < 10 || d.length > 15) e.whatsapp = "Please enter a WhatsApp number with country code, e.g. +92 3XX XXXXXXX.";
   if (f.institution.trim().length < 2) e.institution = "Please enter your school, college or university.";
   if (!f.category) e.category = "Please select a category.";
-  if (!f.regType) e.regType = "Please select a registration type.";
+  if (!/^[1-9]\d{0,2}$/.test(f.age) || Number(f.age) > 120) e.age = "Enter your age in whole years (1–120).";
   if (!f.committee) e.committee = "Please select a committee.";
   if (!f.seat) e.seat = "Please select a country or portfolio.";
   return e;
@@ -32,7 +32,7 @@ function validate(f: Form): Errors {
 type Status = { k: "idle" } | { k: "sending" } | { k: "error"; msg: string };
 
 export default function Registration() {
-  const { content: { committees, categories, conference, registrationSteps, allocationPolicy, texts, sections }, settings, refreshSeats } = useSite();
+  const { content: { secretariat, committees, categories, conference, registrationSteps, allocationPolicy, texts, sections }, settings, refreshSeats } = useSite();
   const [f, setF] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [tried, setTried] = useState(false);
@@ -85,7 +85,7 @@ export default function Registration() {
     if (Object.keys(v).length) { requestAnimationFrame(() => summary.current?.focus()); return; }
     if (bot) return;
     setStatus({ k: "sending" });
-    const r = await callFn<{ ref: string; token: string }>("register", { ...f, fullName: f.name, botcheck: bot });
+    const r = await callFn<{ ref: string; token: string }>("register", { ...f, age: Number(f.age), regType: "Individual Delegate", fullName: f.name, botcheck: bot });
     if (r.ok) {
       try { localStorage.setItem("mmun-last-registration", JSON.stringify({ ref: r.ref, token: r.token })); } catch { /* private mode */ }
       router.push(`/pay/?ref=${encodeURIComponent(r.ref)}&t=${r.token}`);
@@ -101,7 +101,7 @@ export default function Registration() {
 
   const pass = f;
   const passCommittee = committees.find((c) => c.id === pass.committee);
-  const fee = f.regType === "Delegation" ? settings.fees["Delegation"] : settings.fees[f.category];
+  const fee = settings.fees[f.category];
   if (!sections.register) return null;
 
   return (
@@ -109,12 +109,19 @@ export default function Registration() {
       <div className="wrap">
         <SectionHead id="reg-title" title={texts.registerTitle} lede={texts.registerLede} />
 
-        <div className="mt-12 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-teal-l p-5">
+          <p className="text-teal-d">This form is for individual delegates. <strong>Delegation registrations are handled exclusively via WhatsApp.</strong></p>
+          <a className="btn btn-teal" href={waLink(secretariat[0]?.wa ?? "", "Assalam o Alaikum. I would like to register a delegation for MAARIF MUN. Please share the liaison pack.")} target="_blank" rel="noopener noreferrer">
+            <WhatsAppIcon /> Register a delegation on WhatsApp
+          </a>
+        </div>
+
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
           <div className="rounded-3xl border border-line p-6 md:p-10">
             {!settings.registrationOpen ? (
               <div className="py-10 text-center">
                 <p className="text-2xl font-semibold tracking-tight">Registration is closed</p>
-                <p className="mt-2 text-slate">Please contact the Secretariat for late or delegation registrations.</p>
+                <p className="mt-2 text-slate">Please contact the Secretariat for late registrations.</p>
               </div>
             ) : (
               <form noValidate onSubmit={submit}>
@@ -125,8 +132,10 @@ export default function Registration() {
 
                 <fieldset className="grid gap-5 sm:grid-cols-2">
                   <legend className="mb-5 text-lg font-semibold tracking-tight">Your details</legend>
-                  <label className="sm:col-span-2"><span className="text-sm font-medium">Full name</span>
+                  <label><span className="text-sm font-medium">Full name</span>
                     <input {...a11y("name")} className="field mt-1.5" autoComplete="name" value={f.name} onChange={(e) => update({ name: e.target.value })} />{err("name")}</label>
+                  <label><span className="text-sm font-medium">Age (years)</span>
+                    <input {...a11y("age")} className="field mt-1.5" type="number" min="1" max="120" step="1" inputMode="numeric" required value={f.age} onChange={(e) => update({ age: e.target.value })} />{err("age")}</label>
                   <label><span className="text-sm font-medium">Email address</span>
                     <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email")}</label>
                   <label><span className="text-sm font-medium">WhatsApp number</span>
@@ -137,17 +146,11 @@ export default function Registration() {
 
                 <fieldset className="mt-10 grid gap-5 sm:grid-cols-2">
                   <legend className="mb-5 text-lg font-semibold tracking-tight">Placement</legend>
-                  <label><span className="text-sm font-medium">Category</span>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">Category</span>
                     <select {...a11y("category")} className="field mt-1.5" value={f.category} onChange={(e) => update({ category: e.target.value })}>
                       <option value="">Select a category</option>
                       {categories.map((c) => <option key={c.id} value={c.id}>{c.id} ({c.range})</option>)}
                     </select>{err("category")}</label>
-                  <label><span className="text-sm font-medium">Registration type</span>
-                    <select {...a11y("regType")} className="field mt-1.5" value={f.regType} onChange={(e) => update({ regType: e.target.value })}>
-                      <option value="">Select a type</option>
-                      <option>Individual Delegate</option>
-                      <option>Delegation</option>
-                    </select>{err("regType")}</label>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">Committee</span>
                     <select {...a11y("committee")} className="field mt-1.5" value={f.committee} onChange={(e) => update({ committee: e.target.value })}>
                       <option value="">Select a committee</option>

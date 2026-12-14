@@ -9,6 +9,8 @@ function lathe(pts: [number, number][], segs = 96) {
 }
 
 export const BLOCK_TOP = 0.42;
+// Scale the pivot offsets with the model so the striking face stays centred on the block.
+const GAVEL_SCALE = 0.75;
 const HEAD_HALF = 0.75;
 export const PIVOT_X = 3.25;
 
@@ -98,7 +100,8 @@ export class GavelSet {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m && !this.gavelMats.includes(m)) { const c = m.clone(); c.transparent = true; (o as THREE.Mesh).material = c; this.gavelMats.push(c); }
     });
-    this.pivot.position.set(PIVOT_X, 0, BLOCK_TOP + h);
+    this.pivot.scale.setScalar(GAVEL_SCALE);
+    this.pivot.position.set(PIVOT_X * GAVEL_SCALE, 0, BLOCK_TOP + h * GAVEL_SCALE);
 
     // --- Impact light & shockwave ---
     this.light = new THREE.PointLight(0xffd9ad, 0, 6, 2);
@@ -214,9 +217,9 @@ export class GavelSet {
     // enters on an arc from upper right; leaves upward and back
     const e = 1 - g;
     this.pivot.position.set(
-      PIVOT_X + 2.2 * e * e + 0.5 * lift,
+      PIVOT_X * GAVEL_SCALE + 2.2 * e * e + 0.5 * lift,
       -0.9 * e,
-      BLOCK_TOP + HEAD_HALF + 2.4 * e + 1.6 * lift,
+      BLOCK_TOP + HEAD_HALF * GAVEL_SCALE + 2.4 * e + 1.6 * lift,
     );
     this.pivot.rotation.z = -0.35 * e * e;
 

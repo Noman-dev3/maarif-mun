@@ -226,7 +226,7 @@ export const faqs: { q: string; a: string }[] = [
   { q: "Who can register?", a: "Juniors (Grades 7–10, IGCSE / O Levels I & II) and Seniors (O Levels III, Grades 11–12, A Levels / HSSC and University 1st Year). WHO, UNHRC and FIFA are open to both categories." },
   { q: "When is my country or portfolio confirmed?", a: "Seats are first come, first served. A country or portfolio is held only after the Secretariat confirms payment. Until then, the seat stays open to other delegates." },
   { q: "How do I pay?", a: "After you submit the form, a payment page shows the QR code and account details, and the same link is emailed to you. Upload your receipt there. Quote your reference ID (MMUN-27-…) in every message." },
-  { q: "Can a school or university register a delegation?", a: "Yes. Choose “Delegation” as the registration type, or request the liaison pack on WhatsApp and submit a roster for the whole delegation." },
+  { q: "Can a school or university register a delegation?", a: "Yes. Delegations register exclusively via WhatsApp. Message the Secretariat with your institution name and expected delegation size to request the liaison pack." },
   { q: "Where are the study guides?", a: "Study guides are marked “Coming Soon” on each committee and will be shared with every confirmed delegate." },
 ];
 

@@ -11,6 +11,7 @@ create table public.secrets (name text primary key, value text not null, updated
 create table public.registrations (
   id uuid primary key default gen_random_uuid(), ref text not null unique,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  age smallint check (age between 1 and 120),
   full_name text not null check (char_length(full_name) between 2 and 120), email text not null check (char_length(email) <= 254),
   whatsapp text not null check (char_length(whatsapp) <= 32), institution text not null check (char_length(institution) <= 160),
   category text not null, reg_type text not null, committee text not null, seat text not null,
