@@ -1,0 +1,76 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { defaultContent, type SeatStatus, type SiteContent } from "@/lib/content";
+import { supabase } from "@/lib/supabase";
+
+export type PaymentAccount = { label: string; bank: string; title: string; number: string; iban?: string };
+export type PublicSettings = {
+  registrationOpen: boolean; holdHours: number; currency: string; fees: Record<string, number>;
+  qrUrl: string; accounts: PaymentAccount[]; instructions: string; turnstileSiteKey?: string;
+};
+export const defaultSettings: PublicSettings = {
+  registrationOpen: true, holdHours: 48, currency: "PKR", fees: {}, qrUrl: "", accounts: [], instructions: "",
+};
+
+type Ctx = { content: SiteContent; settings: PublicSettings; seatStatus: Map<string, SeatStatus>; live: boolean; refreshSeats: () => Promise<void> };
+const SiteCtx = createContext<Ctx>({ content: defaultContent, settings: defaultSettings, seatStatus: new Map(), live: false, refreshSeats: async () => {} });
+
+/** Deep-merges CMS data over the built-in defaults (arrays are replaced as a whole). */
+export function mergeContent<T>(base: T, over: unknown): T {
+  if (over === null || over === undefined) return base;
+  if (Array.isArray(base) || typeof base !== "object" || base === null) return (typeof over === typeof base || base === null ? over : base) as T;
+  if (typeof over !== "object" || Array.isArray(over)) return base;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(over as Record<string, unknown>)) out[k] = k in out ? mergeContent(out[k], v) : v;
+  return out as T;
+}
+
+export function SiteProvider({ children }: { children: React.ReactNode }) {
+  const [content, setContent] = useState<SiteContent>(defaultContent);
+  const [settings, setSettings] = useState<PublicSettings>(defaultSettings);
+  const [seatStatus, setSeatStatus] = useState<Map<string, SeatStatus>>(new Map());
+  const [live, setLive] = useState(false);
+
+  const refreshSeats = useCallback(async () => {
+    const { data } = await supabase().rpc("seat_status");
+    if (Array.isArray(data)) setSeatStatus(new Map(data.map((r: { committee: string; seat: string; status: SeatStatus }) => [`${r.committee}:${r.seat}`, r.status])));
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const db = supabase();
+      const [c, s] = await Promise.all([
+        db.from("site_content").select("data").eq("id", "main").maybeSingle(),
+        db.from("public_settings").select("data").eq("id", "main").maybeSingle(),
+      ]);
+      if (!alive) return;
+      if (c.data?.data) setContent(mergeContent(defaultContent, c.data.data));
+      if (s.data?.data) setSettings(mergeContent(defaultSettings, s.data.data));
+      setLive(!c.error);
+      await refreshSeats();
+    })();
+    const id = window.setInterval(refreshSeats, 60_000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [refreshSeats]);
+
+  // brand colours from the CMS
+  useEffect(() => {
+    const t = content.theme, r = document.documentElement.style;
+    if (t?.navy) r.setProperty("--color-navy", t.navy);
+    if (t?.teal) r.setProperty("--color-teal", t.teal);
+    if (t?.gold) r.setProperty("--color-gold", t.gold);
+    if (t?.ink) r.setProperty("--color-ink", t.ink);
+  }, [content.theme]);
+
+  const value = useMemo(() => {
+    // attach live seat status to every committee seat
+    const committees = content.committees.map((c) => ({ ...c, seats: c.seats.map((s) => ({ ...s, status: seatStatus.get(`${c.id}:${s.name}`) ?? "available" as SeatStatus })) }));
+    return { content: { ...content, committees }, settings, seatStatus, live, refreshSeats };
+  }, [content, settings, seatStatus, live, refreshSeats]);
+
+  return <SiteCtx.Provider value={value}>{children}</SiteCtx.Provider>;
+}
+
+export const useSite = () => useContext(SiteCtx);

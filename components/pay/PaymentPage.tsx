@@ -1,0 +1,213 @@
+"use client";
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useSite } from "@/lib/site";
+import { callFn, publicFile } from "@/lib/supabase";
+import { CopyButton, Logo, waLink, WhatsAppIcon } from "@/components/site/ui";
+
+type Reg = {
+  ref: string; name: string; committee: string; seat: string; category: string; regType: string; institution: string;
+  status: "pending_payment" | "proof_submitted" | "paid" | "rejected" | "expired" | "cancelled";
+  amount: number | null; currency: string | null; holdUntil: string | null; proofSubmittedAt: string | null;
+};
+
+const subscribe = (cb: () => void) => { const id = window.setInterval(cb, 1000); return () => window.clearInterval(id); };
+const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "");
+
+function useParams() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => window.location.search,
+    () => "",
+  );
+}
+
+function HoldTimer({ until }: { until: string }) {
+  const now = useSyncExternalStore(subscribe, () => Math.floor(Date.now() / 1000), () => 0);
+  if (!now) return null;
+  const left = Math.max(0, Math.floor(Date.parse(until) / 1000) - now);
+  const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
+  return <span className="tnum">{left === 0 ? "expired" : `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`}</span>;
+}
+
+const STEPS = ["Registered", "Payment", "Verification", "Confirmed"];
+const stepOf = (s: Reg["status"]) => (s === "paid" ? 3 : s === "proof_submitted" ? 2 : 1);
+
+export default function PaymentPage() {
+  const { content: { secretariat, conference }, settings } = useSite();
+  const search = useParams();
+  const [reg, setReg] = useState<Reg | null>(null);
+  const [err, setErr] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [upErr, setUpErr] = useState("");
+
+  const params = new URLSearchParams(search);
+  const ref = params.get("ref") ?? "", token = params.get("t") ?? "";
+
+  const load = useCallback(async () => {
+    if (!ref || !token) return;
+    const r = await callFn<Reg>("payment", { ref, token });
+    if (r.ok) setReg(r as unknown as Reg); else setErr(r.error);
+  }, [ref, token]);
+
+  useEffect(() => {
+    if (!search) return;
+    if (!ref || !token) { requestAnimationFrame(() => setErr("This payment link is incomplete. Use the link from your registration email.")); return; }
+    const id = requestAnimationFrame(() => { void load(); });
+    return () => cancelAnimationFrame(id);
+  }, [search, ref, token, load]);
+
+  const pick = (f: File | null) => {
+    setUpErr("");
+    if (preview) URL.revokeObjectURL(preview);
+    if (!f) { setFile(null); setPreview(""); return; }
+    if (!["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(f.type)) { setUpErr("Upload a PNG, JPG, WebP image or a PDF."); return; }
+    if (f.size > 5 * 1024 * 1024) { setUpErr("The file is larger than 5 MB."); return; }
+    setFile(f);
+    setPreview(f.type.startsWith("image/") ? URL.createObjectURL(f) : "");
+  };
+
+  const upload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!file) { setUpErr("Please attach a screenshot or PDF of your payment."); return; }
+    setBusy(true); setUpErr("");
+    const fd = new FormData();
+    fd.append("ref", ref); fd.append("token", token); fd.append("note", note); fd.append("file", file);
+    const r = await callFn("payment", fd);
+    setBusy(false);
+    if (r.ok) { pick(null); await load(); } else setUpErr(r.error);
+  };
+
+  const sg = secretariat[0];
+  const amount = reg?.amount ? `${reg.currency ?? settings.currency} ${Number(reg.amount).toLocaleString("en-US")}` : null;
+
+  return (
+    <main className="min-h-svh bg-mist">
+      <header className="border-b border-line bg-white">
+        <div className="wrap flex h-[68px] items-center justify-between">
+          <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/`} className="flex items-center gap-3"><Logo size={36} /><span className="font-semibold tracking-tight">{conference.name} <span className="font-normal text-mute">· Payment</span></span></a>
+          {reg && <span className="tnum rounded-full bg-mist px-3 py-1.5 text-sm font-semibold">{reg.ref}</span>}
+        </div>
+      </header>
+
+      <div className="wrap py-10 md:py-16">
+        {err ? (
+          <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
+            <p className="text-2xl font-semibold tracking-tight">Payment link not found</p>
+            <p className="mt-2 text-slate">{err}</p>
+            {sg && <a className="btn btn-teal mt-6" href={waLink(sg.wa, "Assalam o Alaikum, I need help with my MAARIF MUN payment link.")} target="_blank" rel="noopener noreferrer"><WhatsAppIcon /> Contact the Secretariat</a>}
+          </div>
+        ) : !reg ? (
+          <div className="mx-auto max-w-lg animate-pulse rounded-3xl bg-white p-8"><div className="h-6 w-1/2 rounded bg-mist" /><div className="mt-4 h-4 w-3/4 rounded bg-mist" /><div className="mt-2 h-4 w-2/3 rounded bg-mist" /></div>
+        ) : (
+          <>
+            <ol className="mx-auto mb-10 grid max-w-3xl grid-cols-4 gap-2" aria-label="Progress">
+              {STEPS.map((s, i) => {
+                const on = i <= stepOf(reg.status);
+                return (
+                  <li key={s} className="text-center">
+                    <span className={`block h-1.5 rounded-full ${on ? "bg-teal" : "bg-line"}`} />
+                    <span className={`mt-2 block text-xs font-medium sm:text-sm ${on ? "text-ink" : "text-mute"}`}>{s}</span>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {reg.status === "paid" ? (
+              <div className="mx-auto max-w-xl overflow-hidden rounded-3xl bg-navy text-white">
+                <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · Delegate pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
+                <div className="p-6"><p className="text-3xl font-semibold tracking-tight">{reg.name}</p><p className="mt-1 text-white/70">{reg.institution}</p>
+                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[["Committee", reg.committee], ["Seat", reg.seat], ["Category", reg.category.replace(" Category", "")], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
+                <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your seat is confirmed. A confirmation email has been sent. See you on {conference.dates}.</p>
+              </div>
+            ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (
+              <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
+                <p className="text-2xl font-semibold tracking-tight">{reg.status === "expired" ? "Your seat hold has expired" : "This registration is closed"}</p>
+                <p className="mt-2 text-slate">{reg.status === "expired" ? `The hold on ${reg.seat} (${reg.committee}) ended before payment was received. Register again if the seat is still open, or contact the Secretariat.` : "Please contact the Secretariat about this registration."}</p>
+                <div className="mt-6 flex flex-wrap justify-center gap-3">
+                  <a className="btn btn-line" href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/#register`}>Register again</a>
+                  {sg && <a className="btn btn-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN registration ${reg.ref}.`)} target="_blank" rel="noopener noreferrer"><WhatsAppIcon /> Contact</a>}
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+                <section className="rounded-3xl bg-white p-6 md:p-9" aria-labelledby="pay-title">
+                  <p className="text-sm font-medium text-teal">Step 2 of 4</p>
+                  <h1 id="pay-title" className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">Complete your payment</h1>
+                  <p className="mt-3 text-slate">{settings.instructions}</p>
+
+                  <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-mist p-5">
+                    <div><p className="text-sm text-mute">Amount</p><p className="tnum text-2xl font-semibold tracking-tight">{amount ?? "As advised by the Secretariat"}</p></div>
+                    <div><p className="text-sm text-mute">Payment reference</p><p className="flex items-center gap-2 text-lg font-semibold">{reg.ref}<CopyButton value={reg.ref} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-medium" /></p></div>
+                    {reg.status === "pending_payment" && reg.holdUntil && <div><p className="text-sm text-mute">Seat held for</p><p className="text-lg font-semibold text-[#8a6418]"><HoldTimer until={reg.holdUntil} /></p></div>}
+                  </div>
+
+                  <div className="mt-7 grid gap-6 sm:grid-cols-[200px_minmax(0,1fr)]">
+                    {settings.qrUrl ? (
+                      <figure className="rounded-2xl border border-line p-3 text-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={publicFile(settings.qrUrl)} alt="Payment QR code" className="mx-auto aspect-square w-full rounded-lg object-contain" />
+                        <figcaption className="mt-2 text-xs text-mute">Scan to pay</figcaption>
+                      </figure>
+                    ) : null}
+                    <ul className={`space-y-3 ${settings.qrUrl ? "" : "sm:col-span-2"}`}>
+                      {settings.accounts.map((a, i) => (
+                        <li key={i} className="rounded-2xl border border-line p-4">
+                          <p className="text-sm font-semibold text-teal">{a.label}</p>
+                          <dl className="mt-2 space-y-1.5 text-[15px]">
+                            {([["Bank / service", a.bank], ["Account title", a.title], ["Account number", a.number], ["IBAN", a.iban ?? ""]] as const).filter(([, v]) => v).map(([k, v]) => (
+                              <div key={k} className="flex flex-wrap items-center justify-between gap-2"><dt className="text-mute">{k}</dt><dd className="flex items-center gap-2 font-medium"><span className="tnum">{v}</span>{k !== "Bank / service" && <CopyButton value={v} className="rounded-full border border-line px-2.5 py-0.5 text-xs" />}</dd></div>
+                            ))}
+                          </dl>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </section>
+
+                <aside className="space-y-6">
+                  <section className="rounded-3xl bg-white p-6 md:p-8" aria-labelledby="up-title">
+                    {reg.status === "proof_submitted" ? (
+                      <div role="status">
+                        <span className="inline-flex rounded-full bg-gold-l px-3 py-1 text-sm font-semibold text-[#8a6418]">Under verification</span>
+                        <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">Receipt received</h2>
+                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. The Secretariat will verify your payment and email your confirmation. Your seat stays held meanwhile.</p>
+                        <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setReg({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
+                      </div>
+                    ) : (
+                      <form onSubmit={upload} noValidate>
+                        <h2 id="up-title" className="text-2xl font-semibold tracking-tight">Upload your receipt</h2>
+                        <p className="mt-2 text-[15px] text-slate">A screenshot or PDF of the transfer. Max 5 MB.</p>
+                        <label className={`mt-5 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${file ? "border-teal bg-teal-l/40" : "border-line hover:border-ink"}`}
+                          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0] ?? null); }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          {preview ? <img src={preview} alt="Receipt preview" className="max-h-48 rounded-lg" /> : <span className="text-3xl" aria-hidden="true">↑</span>}
+                          <span className="font-semibold">{file ? file.name : "Choose a file or drop it here"}</span>
+                          <span className="text-sm text-mute">PNG, JPG, WebP or PDF</span>
+                          <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="sr-only" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+                        </label>
+                        <label className="mt-4 block"><span className="text-sm font-medium">Note for the Secretariat <span className="font-normal text-mute">(optional)</span></span>
+                          <input className="field mt-1.5" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Paid via JazzCash from 0300…" /></label>
+                        {upErr && <p role="alert" className="mt-4 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">{upErr}</p>}
+                        <button type="submit" disabled={busy} className="btn btn-teal mt-5 w-full disabled:opacity-70">{busy ? "Uploading…" : "Submit receipt"}</button>
+                      </form>
+                    )}
+                  </section>
+                  <section className="rounded-3xl bg-white p-6">
+                    <p className="text-sm text-mute">Your registration</p>
+                    <p className="mt-1 text-lg font-semibold">{reg.name}</p>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[["Committee", reg.committee], ["Seat", reg.seat], ["Category", reg.category.replace(" Category", "")], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+                    <p className="mt-4 border-t border-line pt-4 text-sm text-slate">Bookmark this page — the same link is in your email. Questions? {sg && <a className="font-semibold text-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN payment ${reg.ref}.`)} target="_blank" rel="noopener noreferrer">Message {sg.name}</a>}</p>
+                  </section>
+                </aside>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

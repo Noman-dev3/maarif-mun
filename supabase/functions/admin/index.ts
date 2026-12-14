@@ -1,0 +1,104 @@
+// Admin actions. Requires a signed-in admin with MFA (checked by is_admin(), which requires aal2).
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service } from "../_shared/core.ts";
+
+const NEED: Record<string, "viewer" | "admin" | "owner"> = {
+  verify: "admin", reject: "admin", resend: "admin", "test-email": "admin", reopen: "admin",
+  "create-admin": "owner", "set-role": "owner", "remove-admin": "owner",
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return fail("Method not allowed", 405);
+  const auth = req.headers.get("Authorization") ?? "";
+  const user = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: auth } }, auth: { persistSession: false },
+  });
+  const b = await req.json().catch(() => ({}));
+  const action = String(b.action ?? "");
+  const need = NEED[action];
+  if (!need) return fail("Unknown action");
+  const { data: allowed } = await user.rpc("is_admin", { min_role: need });
+  if (!allowed) return fail(need === "owner" ? "Only the owner can do this." : "Not authorised.", 403);
+  const { data: me } = await user.auth.getUser();
+  const db = service();
+
+  const loadReg = async () => {
+    const { data } = await db.from("registrations").select(REG_COLUMNS).eq("id", String(b.id ?? "")).maybeSingle();
+    return data as Reg | null;
+  };
+
+  switch (action) {
+    case "verify": {
+      const r = await loadReg();
+      if (!r) return fail("Registration not found", 404);
+      // update through the admin's own session so the audit log records who verified it
+      const { error } = await user.from("registrations").update({ status: "paid", verified_at: new Date().toISOString(), verified_by: me.user?.id }).eq("id", r.id);
+      if (error) return fail(error.code === "23505" ? "That seat is already claimed by another active registration." : error.message, 409);
+      const mail = b.sendEmail === false ? { ok: true, skipped: true } : await sendTemplate(db, { ...r, status: "paid" }, "confirmed");
+      return json({ ok: true, email: mail });
+    }
+    case "reject": {
+      const r = await loadReg();
+      if (!r) return fail("Registration not found", 404);
+      const reason = String(b.reason ?? "").slice(0, 500);
+      const { error } = await user.from("registrations").update({ status: "rejected", admin_notes: reason || null }).eq("id", r.id);
+      if (error) return fail(error.message, 400);
+      const mail = b.sendEmail === false ? { ok: true, skipped: true } : await sendTemplate(db, r, "rejected", { reason });
+      return json({ ok: true, email: mail });
+    }
+    case "reopen": {
+      const r = await loadReg();
+      if (!r) return fail("Registration not found", 404);
+      const hours = Math.min(Math.max(Number(b.hours ?? 48), 1), 720);
+      const { error } = await user.from("registrations").update({ status: "pending_payment", hold_expires_at: new Date(Date.now() + hours * 3600_000).toISOString() }).eq("id", r.id);
+      if (error) return fail(error.code === "23505" ? "That seat has been claimed by someone else in the meantime." : error.message, 409);
+      return json({ ok: true });
+    }
+    case "resend": {
+      const r = await loadReg();
+      if (!r) return fail("Registration not found", 404);
+      const t = String(b.template ?? "");
+      if (!["received", "confirmed", "rejected"].includes(t)) return fail("Unknown template");
+      return json({ ok: true, email: await sendTemplate(db, r, t, { reason: String(b.reason ?? ""), paymentLink: "" }) });
+    }
+    case "test-email": {
+      const to = String(b.to ?? "");
+      if (!EMAIL_RE.test(to)) return fail("Enter a valid email address");
+      const cfg = await loadEmailConfig(db);
+      const res = await sendEmail(cfg, { to: [to], subject: "MAARIF MUN — test email", heading: "Email settings test", text: "This is a test from your MAARIF MUN dashboard. Email delivery is working." });
+      return res.ok ? json({ ok: true }) : fail(res.error ?? "Send failed", 400);
+    }
+    case "create-admin": {
+      const email = String(b.email ?? "").trim().toLowerCase();
+      const password = String(b.password ?? "");
+      const role = ["owner", "admin", "viewer"].includes(b.role) ? b.role : "admin";
+      if (!EMAIL_RE.test(email)) return fail("Enter a valid email");
+      if (password.length < 12 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return fail("Password must be 12+ characters with letters and numbers.");
+      const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name: b.name ?? "" } });
+      if (error || !data.user) return fail(error?.message ?? "Could not create user");
+      const ins = await db.from("admins").insert({ user_id: data.user.id, email, name: String(b.name ?? "").slice(0, 80) || null, role });
+      if (ins.error) { await db.auth.admin.deleteUser(data.user.id); return fail(ins.error.message); }
+      await db.from("audit_log").insert({ actor: me.user?.id, actor_email: me.user?.email, action: "admin.created", entity: "admin", entity_id: email, details: { role } });
+      return json({ ok: true });
+    }
+    case "set-role": {
+      const role = String(b.role ?? "");
+      if (!["owner", "admin", "viewer"].includes(role)) return fail("Invalid role");
+      if (b.user_id === me.user?.id) return fail("You cannot change your own role.");
+      const { error } = await db.from("admins").update({ role }).eq("user_id", String(b.user_id));
+      if (error) return fail(error.message);
+      await db.from("audit_log").insert({ actor: me.user?.id, actor_email: me.user?.email, action: "admin.role", entity: "admin", entity_id: String(b.user_id), details: { role } });
+      return json({ ok: true });
+    }
+    case "remove-admin": {
+      if (b.user_id === me.user?.id) return fail("You cannot remove yourself.");
+      const { data: target } = await db.from("admins").select("email").eq("user_id", String(b.user_id)).maybeSingle();
+      if (!target) return fail("Admin not found", 404);
+      await db.auth.admin.deleteUser(String(b.user_id));
+      await db.from("audit_log").insert({ actor: me.user?.id, actor_email: me.user?.email, action: "admin.removed", entity: "admin", entity_id: target.email });
+      return json({ ok: true });
+    }
+  }
+  return fail("Unknown action");
+});

@@ -1,0 +1,147 @@
+"use client";
+
+import { useState } from "react";
+import { useSite } from "@/lib/site";
+import { callFn } from "@/lib/supabase";
+import { CopyButton, SectionHead, waLink, WhatsAppIcon } from "./ui";
+
+const TOPICS = ["Individual Registration", "School / University Delegation", "Payment Verification", "Committee & Study Guides", "Something else"];
+
+type Status = { k: "idle" } | { k: "sending" } | { k: "sent" } | { k: "error"; msg: string };
+
+export default function Contact() {
+  const { content: { conference, replyTime, secretariat, texts, sections } } = useSite();
+  const [mode, setMode] = useState<"whatsapp" | "email">("whatsapp");
+  const [topic, setTopic] = useState(TOPICS[0]);
+  const [to, setTo] = useState(0);
+  const [name, setName] = useState("");
+  const [school, setSchool] = useState("");
+  const [email, setEmail] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState<Status>({ k: "idle" });
+  const [bot, setBot] = useState("");
+
+  const person = secretariat[to] ?? secretariat[0] ?? { name: "", wa: "", role: "", phone: "" };
+  const text = `Assalam o Alaikum ${person.name}. I am writing about ${topic.toLowerCase()} for MAARIF MUN 2nd Edition.${name ? `\n\nName: ${name}` : ""}${school ? `\nSchool / University: ${school}` : ""}${msg ? `\n\n${msg}` : ""}`;
+
+  const sendEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v: Record<string, string> = {};
+    if (name.trim().length < 2) v.name = "Please enter your name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) v.email = "Please enter a valid email address.";
+    if (msg.trim().length < 10) v.msg = "Please write a short message (at least 10 characters).";
+    setErr(v);
+    if (Object.keys(v).length) return;
+    if (bot) return;
+    setStatus({ k: "sending" });
+    const r = await callFn("contact", { name, email, school, topic, message: msg, botcheck: bot });
+    if (r.ok) { setStatus({ k: "sent" }); setMsg(""); } else setStatus({ k: "error", msg: r.error });
+  };
+
+  if (!sections.contact) return null;
+  return (
+    <section id="contact" className="bg-mist py-24 md:py-32" aria-labelledby="con-title">
+      <div className="wrap">
+        <SectionHead id="con-title" title={texts.contactTitle} lede={texts.contactLede} />
+
+        <div className="mt-12 grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <div className="space-y-3">
+            {secretariat.map((p) => (
+              <div key={p.wa} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-5">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-navy text-[15px] font-semibold text-white" aria-hidden="true">
+                  {p.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{p.name}</p>
+                  <p className="text-sm text-slate">{p.role}</p>
+                  <p className="tnum mt-0.5 text-sm text-mute">{p.phone}</p>
+                </div>
+                <div className="flex w-full gap-2 sm:w-auto">
+                  <CopyButton value={p.phone} className="flex-1 rounded-full border border-line px-4 py-2 text-sm font-medium hover:border-ink sm:flex-none" />
+                  <a href={`https://wa.me/${p.wa}`} target="_blank" rel="noopener noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-d sm:flex-none">
+                    <WhatsAppIcon /> Chat
+                  </a>
+                </div>
+              </div>
+            ))}
+            <div className="rounded-2xl bg-white p-5">
+              <p className="text-sm text-mute">Venue</p>
+              <p className="mt-1 font-semibold">{conference.host}</p>
+              <p className="mt-1 text-[15px] leading-relaxed text-slate">Hayatabad Campus, Peshawar, Khyber Pakhtunkhwa. All three days take place on one campus.</p>
+              <a href={conference.mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-[15px] font-semibold text-teal hover:underline">Open in Google Maps →</a>
+            </div>
+            <p className="px-1 text-sm text-mute">Reply time: {replyTime}</p>
+          </div>
+
+          <div className="rounded-3xl bg-white p-6 md:p-8">
+            <div role="tablist" aria-label="How to contact" className="inline-flex rounded-full bg-mist p-1">
+              {(["whatsapp", "email"] as const).map((m) => (
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setStatus({ k: "idle" }); }} className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${mode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}>
+                  {m === "whatsapp" ? "WhatsApp" : "Email"}
+                </button>
+              ))}
+            </div>
+
+            {status.k === "sent" && mode === "email" ? (
+              <div className="mt-8" role="status">
+                <p className="text-2xl font-semibold tracking-tight">Message sent</p>
+                <p className="mt-2 text-slate">The Secretariat has received your email and will reply to {email}.</p>
+                <button type="button" onClick={() => setStatus({ k: "idle" })} className="btn btn-line mt-6">Send another message</button>
+              </div>
+            ) : (
+              <form className="mt-6 grid gap-4 sm:grid-cols-2" noValidate onSubmit={mode === "email" ? sendEmail : (e) => { e.preventDefault(); window.open(waLink(person.wa, text), "_blank", "noopener"); }}>
+                <label className="sm:col-span-2">
+                  <span className="text-sm font-medium">Topic</span>
+                  <select className="field mt-1.5" value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.map((t) => <option key={t}>{t}</option>)}</select>
+                </label>
+                {mode === "whatsapp" && (
+                  <label className="sm:col-span-2">
+                    <span className="text-sm font-medium">Send to</span>
+                    <select className="field mt-1.5" value={to} onChange={(e) => setTo(Number(e.target.value))}>
+                      {secretariat.map((p, i) => <option key={p.wa} value={i}>{p.name} — {p.role}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  <span className="text-sm font-medium">Your name</span>
+                  <input className="field mt-1.5" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!err.name} />
+                  {err.name && <span className="mt-1 block text-sm text-[#c0392b]">{err.name}</span>}
+                </label>
+                <label>
+                  <span className="text-sm font-medium">School / University</span>
+                  <input className="field mt-1.5" value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" />
+                </label>
+                {mode === "email" && (
+                  <label className="sm:col-span-2">
+                    <span className="text-sm font-medium">Your email</span>
+                    <input className="field mt-1.5" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-invalid={!!err.email} />
+                    {err.email && <span className="mt-1 block text-sm text-[#c0392b]">{err.email}</span>}
+                  </label>
+                )}
+                <label className="sm:col-span-2">
+                  <span className="text-sm font-medium">Message {mode === "whatsapp" && <span className="font-normal text-mute">(optional)</span>}</span>
+                  <textarea className="field mt-1.5 min-h-28 resize-y" value={msg} onChange={(e) => setMsg(e.target.value)} aria-invalid={!!err.msg} />
+                  {err.msg && <span className="mt-1 block text-sm text-[#c0392b]">{err.msg}</span>}
+                </label>
+                <input type="text" value={bot} onChange={(e) => setBot(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" name="botcheck" />
+                {mode === "whatsapp" && (
+                  <div className="rounded-xl bg-mist p-4 text-sm leading-relaxed text-slate sm:col-span-2">
+                    <p className="mb-1.5 text-xs font-medium text-mute">Preview</p>
+                    <p className="whitespace-pre-line">{text}</p>
+                  </div>
+                )}
+                {status.k === "error" && <p role="alert" className="rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b] sm:col-span-2">{status.msg}</p>}
+                <div className="sm:col-span-2">
+                  <button type="submit" disabled={status.k === "sending"} className="btn btn-teal w-full sm:w-auto">
+                    {mode === "whatsapp" ? (<><WhatsAppIcon /> Open WhatsApp chat</>) : status.k === "sending" ? "Sending…" : "Send email"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

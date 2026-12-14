@@ -1,0 +1,63 @@
+// Public (secret link): read a registration's payment status, upload a receipt.
+import { CORS, fail, json, notifyAdmins, REG_COLUMNS, type Reg, safeEqual, service, sha256 } from "../_shared/core.ts";
+
+const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/pdf": "pdf" };
+
+async function authorise(ref: string, token: string) {
+  if (!ref || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const db = service();
+  const { data } = await db.from("registrations").select(`${REG_COLUMNS}, access_token_hash, proof_submitted_at, created_at`).eq("ref", ref).maybeSingle();
+  if (!data || !safeEqual(data.access_token_hash, await sha256(token))) return null;
+  return { db, reg: data as Reg & { access_token_hash: string; proof_submitted_at: string | null; created_at: string } };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return fail("Method not allowed", 405);
+  const type = req.headers.get("content-type") ?? "";
+
+  if (type.includes("application/json")) {
+    const b = await req.json().catch(() => ({}));
+    const a = await authorise(String(b.ref ?? ""), String(b.token ?? ""));
+    if (!a) return fail("This payment link is not valid.", 404);
+    await a.db.rpc("expire_holds");
+    const { data: r } = await a.db.from("registrations").select("status").eq("id", a.reg.id).single();
+    const g = a.reg;
+    return json({
+      ok: true, ref: g.ref, name: g.full_name, committee: g.committee, seat: g.seat, category: g.category, regType: g.reg_type,
+      institution: g.institution, status: r?.status ?? g.status, amount: g.amount, currency: g.currency, holdUntil: g.hold_expires_at,
+      proofSubmittedAt: g.proof_submitted_at, createdAt: g.created_at,
+    });
+  }
+
+  if (type.includes("multipart/form-data")) {
+    const form = await req.formData().catch(() => null);
+    if (!form) return fail("Invalid upload.");
+    const a = await authorise(String(form.get("ref") ?? ""), String(form.get("token") ?? ""));
+    if (!a) return fail("This payment link is not valid.", 404);
+    const file = form.get("file");
+    if (!(file instanceof File)) return fail("Please attach your payment receipt.");
+    const ext = TYPES[file.type];
+    if (!ext) return fail("Upload a PNG, JPG, WebP image or a PDF.");
+    if (file.size > 5 * 1024 * 1024) return fail("The file is larger than 5 MB.");
+    await a.db.rpc("expire_holds");
+    const { data: cur } = await a.db.from("registrations").select("status").eq("id", a.reg.id).single();
+    if (!["pending_payment", "proof_submitted"].includes(cur?.status ?? "")) {
+      return fail(cur?.status === "expired" ? "Your seat hold has expired. Please register again or contact the Secretariat." : "This registration is no longer awaiting payment.", 409);
+    }
+    const path = `${a.reg.id}/${Date.now()}.${ext}`;
+    const up = await a.db.storage.from("payment-proofs").upload(path, file, { contentType: file.type, upsert: false });
+    if (up.error) { console.error(up.error); return fail("Upload failed. Please try again.", 500); }
+    const note = String(form.get("note") ?? "").trim().slice(0, 500) || null;
+    const { error } = await a.db.from("registrations").update({
+      status: "proof_submitted", proof_path: path, proof_submitted_at: new Date().toISOString(), payment_note: note,
+    }).eq("id", a.reg.id);
+    if (error) { console.error(error); return fail("Could not save your receipt.", 500); }
+    const p = notifyAdmins(a.db, a.reg, "proofSubmitted", note ? `Delegate note: ${note}` : "");
+    // deno-lint-ignore no-explicit-any
+    const rt = (globalThis as any).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(p); else await p;
+    return json({ ok: true });
+  }
+  return fail("Unsupported request.", 415);
+});

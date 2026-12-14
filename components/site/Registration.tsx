@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { committeeLabel, type Committee } from "@/lib/content";
+import { useSite } from "@/lib/site";
+import { callFn } from "@/lib/supabase";
+import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
+import { Logo, SectionHead } from "./ui";
+
+type Form = { name: string; email: string; whatsapp: string; institution: string; category: string; regType: string; committee: string; seat: string; experience: string };
+const EMPTY: Form = { name: "", email: "", whatsapp: "", institution: "", category: "", regType: "", committee: "", seat: "", experience: "" };
+type Errors = Partial<Record<keyof Form, string>>;
+
+/** Committees a category may request: its own committees plus the Open Category ones. */
+const allowed = (committees: Committee[], category: string) => committees.filter((c) => !category || c.category === "Open Category" || c.category === category);
+
+function validate(f: Form): Errors {
+  const e: Errors = {};
+  if (f.name.trim().length < 3) e.name = "Please enter your full name.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = "Please enter a valid email address.";
+  const d = f.whatsapp.replace(/\D/g, "");
+  if (d.length < 10 || d.length > 15) e.whatsapp = "Please enter a WhatsApp number with country code, e.g. +92 3XX XXXXXXX.";
+  if (f.institution.trim().length < 2) e.institution = "Please enter your school, college or university.";
+  if (!f.category) e.category = "Please select a category.";
+  if (!f.regType) e.regType = "Please select a registration type.";
+  if (!f.committee) e.committee = "Please select a committee.";
+  if (!f.seat) e.seat = "Please select a country or portfolio.";
+  return e;
+}
+
+type Status = { k: "idle" } | { k: "sending" } | { k: "error"; msg: string };
+
+export default function Registration() {
+  const { content: { committees, categories, conference, registrationSteps, allocationPolicy, texts, sections }, settings, refreshSeats } = useSite();
+  const [f, setF] = useState<Form>(EMPTY);
+  const [errors, setErrors] = useState<Errors>({});
+  const [tried, setTried] = useState(false);
+  const [status, setStatus] = useState<Status>({ k: "idle" });
+  const [notice, setNotice] = useState("");
+  const [bot, setBot] = useState("");
+  const summary = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
+  const committee = committees.find((c) => c.id === f.committee);
+  const openSeats = useMemo(() => committee?.seats.filter((s) => (s.status ?? "available") === "available") ?? [], [committee]);
+  const held = committee?.seats.filter((s) => s.status === "pending").length ?? 0;
+
+  const update = (patch: Partial<Form>) => {
+    const next = { ...f, ...patch };
+    if (patch.category !== undefined && next.committee && !allowed(committees, next.category).some((c) => c.id === next.committee)) { next.committee = ""; next.seat = ""; }
+    if (patch.committee !== undefined && patch.committee !== f.committee) next.seat = patch.seat ?? "";
+    setF(next);
+    if (tried) setErrors(validate(next));
+  };
+
+  // Seat chosen in the committee matrix, or arriving from ?committee=UNSC&country=Pakistan
+  const committeesRef = useRef(committees);
+  useEffect(() => { committeesRef.current = committees; }, [committees]);
+  useEffect(() => {
+    const apply = (id: string, seatName: string) => {
+      const c = committeesRef.current.find((x) => x.id === id.toUpperCase());
+      if (!c) return;
+      const seat = c.seats.find((s) => s.name.toLowerCase() === seatName.toLowerCase());
+      setF((prev) => ({
+        ...prev,
+        committee: c.id,
+        seat: seat && (seat.status ?? "available") === "available" ? seat.name : "",
+        category: c.category !== "Open Category" ? c.category : prev.category,
+      }));
+      setNotice(seat ? ((seat.status ?? "available") === "available" ? `${seat.name} selected in ${c.id}. Complete your details below to request it.` : `${seat.name} is ${seat.status === "pending" ? "on hold while payment is confirmed" : "already allocated"}. Please pick another open seat.`) : "");
+    };
+    const onSeat = (e: Event) => { const d = (e as CustomEvent<SeatEventDetail>).detail; apply(d.committee, d.seat); };
+    window.addEventListener(SEAT_EVENT, onSeat);
+    const p = new URLSearchParams(window.location.search);
+    const raf = p.get("committee") ? requestAnimationFrame(() => apply(p.get("committee") ?? "", p.get("country") ?? "")) : 0;
+    return () => { window.removeEventListener(SEAT_EVENT, onSeat); cancelAnimationFrame(raf); };
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    const v = validate(f);
+    setErrors(v);
+    if (Object.keys(v).length) { requestAnimationFrame(() => summary.current?.focus()); return; }
+    if (bot) return;
+    setStatus({ k: "sending" });
+    const r = await callFn<{ ref: string; token: string }>("register", { ...f, fullName: f.name, botcheck: bot });
+    if (r.ok) {
+      try { localStorage.setItem("mmun-last-registration", JSON.stringify({ ref: r.ref, token: r.token })); } catch { /* private mode */ }
+      router.push(`/pay/?ref=${encodeURIComponent(r.ref)}&t=${r.token}`);
+      return;
+    }
+    if (r.code === "seat_taken") { await refreshSeats(); setF((p) => ({ ...p, seat: "" })); }
+    setStatus({ k: "error", msg: r.error });
+  };
+
+  const err = (k: keyof Form) => errors[k] ? <span id={`reg-${k}-err`} className="mt-1.5 block text-sm text-[#c0392b]">{errors[k]}</span> : null;
+  const a11y = (k: keyof Form) => ({ id: `reg-${k}`, "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `reg-${k}-err` : undefined });
+  const count = Object.keys(errors).length;
+
+  const pass = f;
+  const passCommittee = committees.find((c) => c.id === pass.committee);
+  const fee = f.regType === "Delegation" ? settings.fees["Delegation"] : settings.fees[f.category];
+  if (!sections.register) return null;
+
+  return (
+    <section id="register" className="bg-white py-24 md:py-32" aria-labelledby="reg-title">
+      <div className="wrap">
+        <SectionHead id="reg-title" title={texts.registerTitle} lede={texts.registerLede} />
+
+        <div className="mt-12 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
+          <div className="rounded-3xl border border-line p-6 md:p-10">
+            {!settings.registrationOpen ? (
+              <div className="py-10 text-center">
+                <p className="text-2xl font-semibold tracking-tight">Registration is closed</p>
+                <p className="mt-2 text-slate">Please contact the Secretariat for late or delegation registrations.</p>
+              </div>
+            ) : (
+              <form noValidate onSubmit={submit}>
+                <div ref={summary} tabIndex={-1} className="outline-none" aria-live="assertive">
+                  {tried && count > 0 && <p className="mb-6 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">Please complete {count === 1 ? "the highlighted field" : `the ${count} highlighted fields`}.</p>}
+                </div>
+                {notice && <p className="mb-6 rounded-xl bg-teal-l px-4 py-3 text-sm text-teal-d" aria-live="polite">{notice}</p>}
+
+                <fieldset className="grid gap-5 sm:grid-cols-2">
+                  <legend className="mb-5 text-lg font-semibold tracking-tight">Your details</legend>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">Full name</span>
+                    <input {...a11y("name")} className="field mt-1.5" autoComplete="name" value={f.name} onChange={(e) => update({ name: e.target.value })} />{err("name")}</label>
+                  <label><span className="text-sm font-medium">Email address</span>
+                    <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email")}</label>
+                  <label><span className="text-sm font-medium">WhatsApp number</span>
+                    <input {...a11y("whatsapp")} className="field mt-1.5" type="tel" inputMode="tel" autoComplete="tel" placeholder="+92 3XX XXXXXXX" value={f.whatsapp} onChange={(e) => update({ whatsapp: e.target.value })} />{err("whatsapp")}</label>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">School, college or university</span>
+                    <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
+                </fieldset>
+
+                <fieldset className="mt-10 grid gap-5 sm:grid-cols-2">
+                  <legend className="mb-5 text-lg font-semibold tracking-tight">Placement</legend>
+                  <label><span className="text-sm font-medium">Category</span>
+                    <select {...a11y("category")} className="field mt-1.5" value={f.category} onChange={(e) => update({ category: e.target.value })}>
+                      <option value="">Select a category</option>
+                      {categories.map((c) => <option key={c.id} value={c.id}>{c.id} ({c.range})</option>)}
+                    </select>{err("category")}</label>
+                  <label><span className="text-sm font-medium">Registration type</span>
+                    <select {...a11y("regType")} className="field mt-1.5" value={f.regType} onChange={(e) => update({ regType: e.target.value })}>
+                      <option value="">Select a type</option>
+                      <option>Individual Delegate</option>
+                      <option>Delegation</option>
+                    </select>{err("regType")}</label>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">Committee</span>
+                    <select {...a11y("committee")} className="field mt-1.5" value={f.committee} onChange={(e) => update({ committee: e.target.value })}>
+                      <option value="">Select a committee</option>
+                      {allowed(committees, f.category).map((c) => <option key={c.id} value={c.id}>{committeeLabel(c)}{c.category === "Open Category" ? " · Open" : ""}</option>)}
+                    </select>
+                    {err("committee") ?? (f.category && <span className="mt-1.5 block text-sm text-mute">Showing committees open to the {f.category.replace(" Category", "")} category.</span>)}</label>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">Country or portfolio</span>
+                    <select {...a11y("seat")} className="field mt-1.5" disabled={!committee} value={f.seat} onChange={(e) => update({ seat: e.target.value })}>
+                      <option value="">{committee ? "Select an open seat" : "Select a committee first"}</option>
+                      {openSeats.map((s) => <option key={s.name} value={s.name}>{s.name}{s.state ? ` — ${s.state}` : ""}</option>)}
+                    </select>
+                    {err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Taken seats are hidden.</span>)}</label>
+                </fieldset>
+
+                <fieldset className="mt-10">
+                  <legend className="mb-5 text-lg font-semibold tracking-tight">Experience <span className="text-sm font-normal text-mute">(optional)</span></legend>
+                  <label className="block"><span className="text-sm font-medium">Past MUN experience</span>
+                    <textarea className="field mt-1.5 min-h-28 resize-y" placeholder="Previous conferences, committees or awards." value={f.experience} onChange={(e) => update({ experience: e.target.value })} /></label>
+                </fieldset>
+
+                <input type="text" name="botcheck" value={bot} onChange={(e) => setBot(e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                {status.k === "error" && <p role="alert" className="mt-8 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">{status.msg}</p>}
+
+                <div className="mt-10 flex flex-col gap-4 border-t border-line pt-8 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="max-w-sm text-sm leading-relaxed text-mute">{fee ? <>Registration fee: <span className="font-semibold text-ink">{settings.currency} {fee.toLocaleString("en-US")}</span>. </> : null}Next you&apos;ll see the payment page. Your seat is held for {settings.holdHours} hours.</p>
+                  <button type="submit" disabled={status.k === "sending"} className="btn btn-teal min-w-52 disabled:opacity-70">
+                    {status.k === "sending" && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />}
+                    {status.k === "sending" ? "Submitting…" : "Continue to payment"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <aside className="space-y-6" aria-label="Delegate pass preview and process">
+            <div className="overflow-hidden rounded-3xl bg-navy text-white shadow-[0_30px_80px_-30px_rgba(11,30,71,0.6)]">
+              <div className="flex items-center gap-3 border-b border-white/10 p-5">
+                <Logo size={44} />
+                <div>
+                  <p className="font-semibold">MAARIF MUN</p>
+                  <p className="text-xs text-white/60">{conference.edition} · Delegate pass</p>
+                </div>
+                <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Preview</span>
+              </div>
+              <div className="p-5">
+                <p className={`text-2xl font-semibold tracking-tight ${pass.name ? "" : "text-white/40"}`}>{pass.name || "Your name"}</p>
+                <p className={`mt-1 text-sm ${pass.institution ? "text-white/70" : "text-white/35"}`}>{pass.institution || "School, college or university"}</p>
+                <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
+                  {[["Committee", passCommittee?.id ?? ""], ["Seat", pass.seat], ["Category", pass.category.replace(" Category", "")], ["Ref ID", "On submission"]].map(([k, v]) => (
+                    <div key={k}><dt className="text-white/50">{k}</dt><dd className={`mt-0.5 font-medium ${v ? "" : "text-white/35"}`}>{v || "—"}</dd></div>
+                  ))}
+                </dl>
+              </div>
+              <div className="flex items-center justify-between bg-white/5 px-5 py-3 text-xs text-white/60">
+                <span>{conference.dates}</span><span>Hayatabad Campus</span>
+              </div>
+            </div>
+
+            <ol className="rounded-3xl bg-mist p-6">
+              {registrationSteps.map((s, i) => (
+                <li key={s.title} className="flex gap-4 py-3">
+                  <span className="tnum flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-sm font-semibold text-teal">{i + 1}</span>
+                  <div><p className="font-semibold">{s.title}</p><p className="mt-0.5 text-sm leading-relaxed text-slate">{s.text}</p></div>
+                </li>
+              ))}
+              <li className="mt-3 border-t border-line pt-4 text-sm leading-relaxed text-slate"><span className="font-semibold text-ink">Allocation policy.</span> {allocationPolicy}</li>
+            </ol>
+          </aside>
+        </div>
+      </div>
+    </section>
+  );
+}

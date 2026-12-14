@@ -1,0 +1,157 @@
+-- MAARIF MUN — database schema (reference copy of the live Supabase project "maarif-mun").
+-- The live project already has all of this. Use this file only to rebuild on a NEW Supabase project:
+-- run it in the SQL editor, then load seed-content.json into site_content (see README → "Rebuilding the backend").
+
+-- ───────── tables
+create table public.admins (user_id uuid primary key references auth.users(id) on delete cascade, email text not null, name text, role text not null default 'admin' check (role in ('owner','admin','viewer')), created_at timestamptz not null default now());
+create table public.site_content (id text primary key default 'main', data jsonb not null default '{}', updated_at timestamptz not null default now(), updated_by uuid);
+create table public.public_settings (id text primary key default 'main', data jsonb not null default '{}', updated_at timestamptz not null default now(), updated_by uuid);
+create table public.private_settings (id text primary key default 'main', data jsonb not null default '{}', updated_at timestamptz not null default now(), updated_by uuid);
+create table public.secrets (name text primary key, value text not null, updated_at timestamptz not null default now(), updated_by uuid);
+create table public.registrations (
+  id uuid primary key default gen_random_uuid(), ref text not null unique,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  full_name text not null check (char_length(full_name) between 2 and 120), email text not null check (char_length(email) <= 254),
+  whatsapp text not null check (char_length(whatsapp) <= 32), institution text not null check (char_length(institution) <= 160),
+  category text not null, reg_type text not null, committee text not null, seat text not null,
+  experience text check (char_length(experience) <= 2000),
+  status text not null default 'pending_payment' check (status in ('pending_payment','proof_submitted','paid','rejected','expired','cancelled')),
+  hold_expires_at timestamptz, amount numeric, currency text default 'PKR', access_token_hash text not null,
+  proof_path text, proof_submitted_at timestamptz, payment_note text, verified_at timestamptz, verified_by uuid,
+  admin_notes text, ip_hash text, email_log jsonb not null default '[]');
+create table public.seat_overrides (committee text not null, seat text not null, status text not null check (status in ('available','pending','taken')), note text, updated_at timestamptz not null default now(), updated_by uuid, primary key (committee, seat));
+create table public.audit_log (id bigint generated always as identity primary key, at timestamptz not null default now(), actor uuid, actor_email text, action text not null, entity text not null, entity_id text, details jsonb);
+create table public.contact_messages (id uuid primary key default gen_random_uuid(), created_at timestamptz not null default now(), name text not null check (char_length(name) between 2 and 120), email text not null check (char_length(email) <= 254), school text check (char_length(school) <= 160), topic text check (char_length(topic) <= 80), message text not null check (char_length(message) between 10 and 4000), status text not null default 'new' check (status in ('new','read','archived')), ip_hash text);
+
+create index registrations_created on public.registrations (created_at desc);
+create index registrations_status on public.registrations (status);
+create index registrations_ip on public.registrations (ip_hash, created_at);
+create index audit_log_at on public.audit_log (at desc);
+create index contact_messages_created on public.contact_messages (created_at desc);
+-- one active claim per seat: makes double-booking impossible
+create unique index registrations_active_seat on public.registrations (committee, seat) where status in ('pending_payment','proof_submitted','paid');
+
+alter table public.admins enable row level security;
+alter table public.site_content enable row level security;
+alter table public.public_settings enable row level security;
+alter table public.private_settings enable row level security;
+alter table public.secrets enable row level security;          -- no policies on purpose: only edge functions (service role) read it
+alter table public.registrations enable row level security;
+alter table public.seat_overrides enable row level security;
+alter table public.audit_log enable row level security;
+alter table public.contact_messages enable row level security;
+
+-- ───────── functions
+create or replace function public.is_admin(min_role text default 'viewer') returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins a where a.user_id = auth.uid()
+    and coalesce(auth.jwt()->>'aal','') = 'aal2'   -- two-step verification required for all data access
+    and (case a.role when 'owner' then 3 when 'admin' then 2 else 1 end) >= (case min_role when 'owner' then 3 when 'admin' then 2 else 1 end));
+$$;
+create or replace function public.my_admin_role() returns text language sql stable security definer set search_path = public as $$
+  select role from public.admins where user_id = auth.uid(); $$;
+create or replace function public.admin_setup_needed() returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.admins); $$;
+create or replace function public.expire_holds() returns integer language plpgsql security definer set search_path = public as $$
+declare n integer; begin
+  update public.registrations set status = 'expired', updated_at = now()
+  where status = 'pending_payment' and hold_expires_at is not null and hold_expires_at < now();
+  get diagnostics n = row_count; return n; end $$;
+create or replace function public.seat_status() returns table(committee text, seat text, status text)
+language sql stable security definer set search_path = public as $$
+  with claims as (
+    select r.committee, r.seat, case when r.status = 'paid' then 'taken' else 'pending' end as status
+    from public.registrations r
+    where r.status = 'paid' or r.status = 'proof_submitted'
+       or (r.status = 'pending_payment' and (r.hold_expires_at is null or r.hold_expires_at > now())))
+  select coalesce(o.committee, c.committee), coalesce(o.seat, c.seat), coalesce(o.status, c.status)
+  from claims c full outer join public.seat_overrides o on o.committee = c.committee and o.seat = c.seat
+  where coalesce(o.status, c.status) <> 'available';
+$$;
+create or replace function public.secret_status() returns table(name text, is_set boolean, hint text, updated_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select n.name, s.value is not null, case when s.value is null then null else '••••' || right(s.value, 4) end, s.updated_at
+  from (values ('RESEND_API_KEY'),('TURNSTILE_SECRET')) n(name) left join public.secrets s on s.name = n.name
+  where public.is_admin('admin');
+$$;
+create or replace function public.set_secret(p_name text, p_value text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin('owner') then raise exception 'not allowed'; end if;
+  if p_name not in ('RESEND_API_KEY','TURNSTILE_SECRET') then raise exception 'unknown secret'; end if;
+  if p_value is null or length(p_value) = 0 then delete from public.secrets where name = p_name;
+  else insert into public.secrets(name, value, updated_at, updated_by) values (p_name, p_value, now(), auth.uid())
+       on conflict (name) do update set value = excluded.value, updated_at = now(), updated_by = auth.uid(); end if;
+  insert into public.audit_log(actor, actor_email, action, entity, entity_id)
+    values (auth.uid(), auth.jwt()->>'email', case when p_value is null or p_value = '' then 'secret.removed' else 'secret.updated' end, 'secret', p_name);
+end $$;
+create or replace function public.tg_audit() returns trigger language plpgsql security definer set search_path = public as $$
+declare d jsonb; j jsonb;
+begin
+  if tg_table_name = 'registrations' then
+    if new.status is distinct from old.status then
+      d := jsonb_build_object('from', old.status, 'to', new.status, 'ref', new.ref, 'seat', new.committee || ' · ' || new.seat);
+      insert into public.audit_log(actor, actor_email, action, entity, entity_id, details)
+        values (auth.uid(), auth.jwt()->>'email', 'registration.status', 'registration', new.ref, d);
+    elsif new.admin_notes is distinct from old.admin_notes then
+      insert into public.audit_log(actor, actor_email, action, entity, entity_id)
+        values (auth.uid(), auth.jwt()->>'email', 'registration.notes', 'registration', new.ref);
+    end if;
+    new.updated_at := now(); return new;
+  end if;
+  if auth.uid() is not null then
+    j := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+    insert into public.audit_log(actor, actor_email, action, entity, entity_id)
+      values (auth.uid(), auth.jwt()->>'email', tg_table_name || '.' || lower(tg_op), tg_table_name,
+              coalesce(j->>'id', (j->>'committee') || ' · ' || (j->>'seat')));
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  if tg_table_name in ('site_content','public_settings','private_settings','seat_overrides') then
+    new.updated_at := now(); new.updated_by := auth.uid(); end if;
+  return new;
+end $$;
+
+revoke execute on function public.is_admin(text), public.my_admin_role(), public.set_secret(text, text), public.secret_status() from anon;
+revoke execute on function public.expire_holds(), public.tg_audit() from public, anon, authenticated;
+
+create trigger audit_registrations before update on public.registrations for each row execute function tg_audit();
+create trigger audit_content before update on public.site_content for each row execute function tg_audit();
+create trigger audit_public_settings before update on public.public_settings for each row execute function tg_audit();
+create trigger audit_private_settings before update on public.private_settings for each row execute function tg_audit();
+create trigger audit_seats before insert or delete or update on public.seat_overrides for each row execute function tg_audit();
+
+-- ───────── policies
+create policy "admins read admins" on public.admins for select to authenticated using (is_admin('viewer'));
+create policy "public read content" on public.site_content for select to anon, authenticated using (true);
+create policy "admins edit content" on public.site_content for update to authenticated using (is_admin('admin')) with check (is_admin('admin'));
+create policy "public read settings" on public.public_settings for select to anon, authenticated using (true);
+create policy "admins edit settings" on public.public_settings for update to authenticated using (is_admin('admin')) with check (is_admin('admin'));
+create policy "admins read private" on public.private_settings for select to authenticated using (is_admin('admin'));
+create policy "admins edit private" on public.private_settings for update to authenticated using (is_admin('admin')) with check (is_admin('admin'));
+create policy "admins read registrations" on public.registrations for select to authenticated using (is_admin('viewer'));
+create policy "admins edit registrations" on public.registrations for update to authenticated using (is_admin('admin')) with check (is_admin('admin'));
+create policy "owners delete registrations" on public.registrations for delete to authenticated using (is_admin('owner'));
+create policy "public read overrides" on public.seat_overrides for select to anon, authenticated using (true);
+create policy "admins write overrides" on public.seat_overrides for all to authenticated using (is_admin('admin')) with check (is_admin('admin'));
+create policy "admins read audit" on public.audit_log for select to authenticated using (is_admin('viewer'));
+create policy "admins read messages" on public.contact_messages for select to authenticated using (is_admin('viewer'));
+create policy "admins update messages" on public.contact_messages for update to authenticated using (is_admin('admin')) with check (is_admin('admin'));
+
+-- ───────── storage
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('site', 'site', true, 5242880, array['image/png','image/jpeg','image/webp','image/svg+xml','image/gif','application/pdf']),
+  ('payment-proofs', 'payment-proofs', false, 5242880, array['image/png','image/jpeg','image/webp','application/pdf'])
+on conflict (id) do nothing;
+create policy "admins upload site files" on storage.objects for insert to authenticated with check (bucket_id = 'site' and is_admin('admin'));
+create policy "admins update site files" on storage.objects for update to authenticated using (bucket_id = 'site' and is_admin('admin'));
+create policy "admins delete site files" on storage.objects for delete to authenticated using (bucket_id = 'site' and is_admin('admin'));
+create policy "admins read proofs" on storage.objects for select to authenticated using (bucket_id = 'payment-proofs' and is_admin('viewer'));
+create policy "owners delete proofs" on storage.objects for delete to authenticated using (bucket_id = 'payment-proofs' and is_admin('owner'));
+
+-- ───────── realtime (live dashboard)
+alter publication supabase_realtime add table public.registrations, public.contact_messages;
+
+-- ───────── default rows (settings are then edited from the dashboard)
+insert into public.site_content (id) values ('main') on conflict do nothing;
+insert into public.public_settings (id, data) values ('main', '{"registrationOpen": true, "holdHours": 48, "currency": "PKR", "fees": {}, "qrUrl": "", "accounts": [], "instructions": ""}') on conflict do nothing;
+insert into public.private_settings (id, data) values ('main', '{"adminRecipients": [], "fromName": "MAARIF MUN Secretariat", "fromEmail": "", "replyTo": "", "notify": {"newRegistration": true, "proofSubmitted": true}, "templates": {}}') on conflict do nothing;

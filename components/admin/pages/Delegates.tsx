@@ -1,0 +1,198 @@
+"use client";
+/* eslint-disable @next/next/no-img-element */
+
+import { useEffect, useMemo, useState } from "react";
+import { callFn, supabase } from "@/lib/supabase";
+import { useData, type Registration } from "../data";
+import { go } from "../nav";
+import { Badge, Btn, Card, Drawer, Empty, fmtDate, Icon, Input, Modal, money, PageHead, Select, STATUS, Textarea, useToast } from "../ui";
+
+const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+function exportCsv(rows: Registration[], status: (r: Registration) => string) {
+  const head = ["Reference", "Registered", "Status", "Full name", "Email", "WhatsApp", "Institution", "Category", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
+  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.email, r.whatsapp, r.institution, r.category, r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
+  const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `maarif-mun-delegates-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export default function Delegates({ param }: { param?: string }) {
+  const { regs, content, effectiveStatus, loading } = useData();
+  const initialStatus = param?.startsWith("status:") ? param.slice(7) : "";
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState(initialStatus);
+  const [committee, setCommittee] = useState("");
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState<"new" | "old" | "name">("new");
+  const openRef = param && !param.startsWith("status:") ? param : undefined;
+  const open = regs.find((r) => r.ref === openRef) ?? null;
+
+  useEffect(() => {
+    if (initialStatus) requestAnimationFrame(() => setStatus(initialStatus));
+  }, [initialStatus]);
+
+  const rows = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const list = regs.filter((r) =>
+      (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee) && (!category || r.category === category) &&
+      (!t || [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat].some((v) => v.toLowerCase().includes(t))));
+    return [...list].sort((a, b) => sort === "name" ? a.full_name.localeCompare(b.full_name) : sort === "old" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
+  }, [regs, q, status, committee, category, sort, effectiveStatus]);
+
+  return (
+    <>
+      <PageHead title="Delegates" sub={`${regs.length} registrations · ${regs.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
+        actions={<Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn>} />
+      <Card className="overflow-hidden">
+        <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+          <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, email, reference, school…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
+          <Select value={committee} onChange={(e) => setCommittee(e.target.value)} aria-label="Committee"><option value="">All committees</option>{content.committees.map((c) => <option key={c.id}>{c.id}</option>)}</Select>
+          <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="">All categories</option>{content.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option></Select>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-[14px]">
+            <thead className="bg-mist/60 text-[12px] font-semibold uppercase tracking-wide text-mute">
+              <tr><th className="px-4 py-3">Delegate</th><th className="px-4 py-3">Committee · Seat</th><th className="px-4 py-3">Institution</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Registered</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {rows.map((r) => (
+                <tr key={r.id} onClick={() => go("delegates", r.ref)} className="cursor-pointer hover:bg-mist/70">
+                  <td className="px-4 py-3"><p className="font-semibold">{r.full_name}</p><p className="text-[12px] text-mute">{r.ref} · {r.email}</p></td>
+                  <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.seat}</p></td>
+                  <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.category.replace(" Category", "")} · {r.reg_type}</p></td>
+                  <td className="tnum px-4 py-3">{r.amount ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
+                  <td className="px-4 py-3"><Badge status={effectiveStatus(r)} /></td>
+                  <td className="whitespace-nowrap px-4 py-3 text-mute">{fmtDate(r.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!rows.length && <Empty title={loading ? "Loading…" : "No delegates match"} text={loading ? undefined : "Try clearing the filters."} />}
+        </div>
+      </Card>
+      <Detail reg={open} onClose={() => go("delegates", status ? `status:${status}` : undefined)} />
+    </>
+  );
+}
+
+function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => void }) {
+  const { effectiveStatus, can, reload, settings } = useData();
+  const toast = useToast();
+  const [proof, setProof] = useState<{ url: string; pdf: boolean } | null>(null);
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState("");
+  const [reject, setReject] = useState(false);
+  const [reason, setReason] = useState("");
+  const [mail, setMail] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    const id = requestAnimationFrame(() => { setNotes(reg?.admin_notes ?? ""); setProof(null); });
+    if (reg?.proof_path) {
+      supabase().storage.from("payment-proofs").createSignedUrl(reg.proof_path, 600).then(({ data }) => {
+        if (alive && data?.signedUrl) setProof({ url: data.signedUrl, pdf: reg.proof_path!.endsWith(".pdf") });
+      });
+    }
+    return () => { alive = false; cancelAnimationFrame(id); };
+  }, [reg?.id, reg?.proof_path, reg?.admin_notes]);
+
+  if (!reg) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
+  const st = effectiveStatus(reg);
+  const act = async (action: string, extra: Record<string, unknown> = {}, okText = "Done") => {
+    setBusy(action);
+    const r = await callFn<{ email?: { ok: boolean; error?: string; skipped?: boolean } }>("admin", { action, id: reg.id, ...extra }, { auth: true });
+    setBusy("");
+    if (!r.ok) return toast(r.error, "err");
+    const e = r.email;
+    toast(e && !e.ok && !e.skipped ? `${okText}. Email not sent: ${e.error}` : okText, e && !e.ok && !e.skipped ? "err" : "ok");
+    await reload();
+  };
+  const saveNotes = async () => {
+    setBusy("notes");
+    const { error } = await supabase().from("registrations").update({ admin_notes: notes || null }).eq("id", reg.id);
+    setBusy("");
+    if (error) toast(error.message, "err"); else { toast("Notes saved"); await reload(); }
+  };
+  const row = (k: string, v: React.ReactNode) => <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-3 py-2 text-[14px]"><dt className="text-mute">{k}</dt><dd className="font-medium">{v || "—"}</dd></div>;
+  const wa = reg.whatsapp.replace(/\D/g, "");
+
+  return (
+    <Drawer open onClose={onClose} wide title={<div className="flex flex-wrap items-center gap-3"><span className="truncate text-lg font-semibold">{reg.full_name}</span><Badge status={st} /><span className="tnum text-sm text-mute">{reg.ref}</span></div>}>
+      <div className="space-y-6 p-6">
+        {can("admin") && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-mist p-3">
+            {st !== "paid" && <Btn variant="primary" disabled={!!busy} onClick={() => act("verify", { sendEmail: mail }, "Payment verified — seat confirmed")}><Icon name="check" className="h-4 w-4" />{busy === "verify" ? "Verifying…" : "Verify payment"}</Btn>}
+            {st !== "rejected" && st !== "paid" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
+            {(st === "expired" || st === "rejected") && <Btn variant="line" disabled={!!busy} onClick={() => act("reopen", { hours: settings.holdHours }, "Seat hold reopened")}><Icon name="refresh" className="h-4 w-4" />Reopen hold</Btn>}
+            <Select className="!h-10 !w-auto" defaultValue="" aria-label="Resend email" onChange={(e) => { const t = e.target.value; e.target.value = ""; if (t) void act("resend", { template: t }, "Email sent"); }}>
+              <option value="">Resend email…</option><option value="received">Registration received</option><option value="confirmed">Seat confirmed</option><option value="rejected">Payment not verified</option>
+            </Select>
+            <label className="ml-auto flex items-center gap-2 text-[13px] text-slate"><input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} className="accent-[#00897b]" />Email the delegate</label>
+          </div>
+        )}
+
+        <section>
+          <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Payment</p>
+          <dl className="divide-y divide-line">
+            {row("Amount", reg.amount ? money(Number(reg.amount), reg.currency ?? "PKR") : "Not set")}
+            {st === "pending_payment" && row("Seat held until", fmtDate(reg.hold_expires_at))}
+            {row("Receipt uploaded", fmtDate(reg.proof_submitted_at))}
+            {reg.payment_note && row("Delegate note", reg.payment_note)}
+            {reg.verified_at && row("Verified", fmtDate(reg.verified_at))}
+          </dl>
+          {proof && (
+            <div className="mt-3 overflow-hidden rounded-xl border border-line">
+              {proof.pdf ? <a href={proof.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 p-4 font-semibold text-teal">Open PDF receipt <Icon name="ext" className="h-4 w-4" /></a>
+                : <a href={proof.url} target="_blank" rel="noopener noreferrer"><img src={proof.url} alt="Payment receipt" className="max-h-[420px] w-full bg-mist object-contain" /></a>}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Delegate</p>
+          <dl className="divide-y divide-line">
+            {row("Email", <a className="text-teal" href={`mailto:${reg.email}`}>{reg.email}</a>)}
+            {row("WhatsApp", <a className="text-teal" href={`https://wa.me/${wa.startsWith("0") ? "92" + wa.slice(1) : wa}`} target="_blank" rel="noopener noreferrer">{reg.whatsapp}</a>)}
+            {row("Institution", reg.institution)}
+            {row("Category", reg.category)}
+            {row("Type", reg.reg_type)}
+            {row("Committee", reg.committee)}
+            {row("Seat", reg.seat)}
+            {row("Registered", fmtDate(reg.created_at))}
+            {row("Experience", <span className="whitespace-pre-line font-normal">{reg.experience}</span>)}
+          </dl>
+        </section>
+
+        <section>
+          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-mute">Internal notes</p>
+          <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!can("admin")} placeholder="Visible to the Secretariat only" />
+          {can("admin") && <Btn size="sm" className="mt-2" onClick={saveNotes} disabled={busy === "notes" || notes === (reg.admin_notes ?? "")}>Save notes</Btn>}
+        </section>
+
+        <section>
+          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-mute">Email history</p>
+          {reg.email_log?.length ? (
+            <ul className="space-y-2">{[...reg.email_log].reverse().map((e, i) => (
+              <li key={i} className="flex items-start gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
+                <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.ok ? "bg-teal" : "bg-[#b42318]"}`} />
+                <div className="min-w-0 flex-1"><p className="font-semibold">{e.template.replace("admin:", "Secretariat · ")}</p><p className="truncate text-mute">{e.to} · {fmtDate(e.at)}</p>{!e.ok && <p className="text-[#b42318]">{e.error}</p>}</div>
+              </li>
+            ))}</ul>
+          ) : <p className="text-sm text-mute">No emails yet.</p>}
+        </section>
+      </div>
+
+      <Modal open={reject} onClose={() => setReject(false)} title="Reject this registration?">
+        <p className="text-sm text-slate">The seat is released immediately. {mail ? "The delegate receives the “payment not verified” email with your reason." : ""}</p>
+        <Textarea className="mt-3" rows={3} placeholder="Reason (included in the email)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <div className="mt-4 flex justify-end gap-2"><Btn onClick={() => setReject(false)}>Cancel</Btn><Btn variant="danger" disabled={busy === "reject"} onClick={async () => { await act("reject", { reason, sendEmail: mail }, "Registration rejected"); setReject(false); setReason(""); }}>Reject</Btn></div>
+      </Modal>
+    </Drawer>
+  );
+}
