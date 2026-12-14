@@ -66,6 +66,13 @@ export default function Payments() {
             </div>
           </div>
           <div className="rounded-xl border border-line p-4">
+            <p className="mb-1 text-sm font-semibold">Observer fee</p>
+            <p className="mb-3 text-xs text-mute">Set the separate fee for Observer registrations. You can update the amount here at any time.</p>
+            <Field label={`Observer fee (${draft.currency})`}>
+              <Input type="number" min={0} value={draft.observerFee ?? 0} onChange={(e) => set("observerFee", Math.max(0, Number(e.target.value)))} />
+            </Field>
+          </div>
+          <div className="rounded-xl border border-line p-4">
             <div className="flex items-center justify-between gap-3">
               <div><p className="text-sm font-semibold">Early-bird discount</p><p className="text-xs text-mute">Automatically applied to registrations submitted before the deadline.</p></div>
               <Toggle checked={early.enabled} onChange={(v) => set("pricing", { ...pricing, earlyBird: { ...early, enabled: v } })} label="Enable early-bird discount" />
