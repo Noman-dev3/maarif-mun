@@ -46,7 +46,13 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
         db.from("public_settings").select("data").eq("id", "main").maybeSingle(),
       ]);
       if (!alive) return;
-      if (c.data?.data) setContent(mergeContent(defaultContent, c.data.data));
+      if (c.data?.data) {
+        const merged = mergeContent(defaultContent, c.data.data);
+        const delegation = defaultContent.faqs.find((f) => f.q === "Can a school or university register a delegation?");
+        if (delegation) merged.faqs = merged.faqs.map((f) =>
+          f.q === delegation.q && f.a.startsWith("Yes. Choose “Delegation” as the registration type") ? delegation : f);
+        setContent(merged);
+      }
       if (s.data?.data) setSettings(mergeContent(defaultSettings, s.data.data));
       setLive(!c.error);
       await refreshSeats();

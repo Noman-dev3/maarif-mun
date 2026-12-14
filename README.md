@@ -65,6 +65,7 @@ Everything is managed from **yoursite.com/admin**. No code editing is needed.
 
 - Database, storage, sign-in and the server functions run on Supabase. Nothing extra to host.
 - `supabase/functions/` — source of the server functions: `register`, `payment`, `contact`, `admin` (verify/reject/resend/team), `setup-owner`. They are already deployed. To redeploy after changes: `supabase functions deploy <name> --project-ref gabxqzzsydmxbootcnzj` (register, payment, contact and setup-owner use `--no-verify-jwt`).
+- For existing installations, run `supabase/migrations/20261214000000_registration_age.sql` before releasing the new site and redeploying `register`. The frontend also sends a temporary age prefix in the experience field for compatibility with the previous function. Run the migration again after deploying the function to backfill transitional registrations. Older registrations keep a blank age. Delegations use the first Secretariat WhatsApp contact.
 - `supabase/schema.sql` — the full database schema, policies and storage rules, and `supabase/seed-content.json` the launch content, for rebuilding on a new project.
 - Free Supabase projects pause after a week with no traffic; upgrade to Pro before registration opens, or visit the site/dashboard regularly.
 

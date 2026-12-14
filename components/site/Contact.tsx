@@ -5,7 +5,8 @@ import { useSite } from "@/lib/site";
 import { callFn } from "@/lib/supabase";
 import { CopyButton, SectionHead, waLink, WhatsAppIcon } from "./ui";
 
-const TOPICS = ["Individual Registration", "School / University Delegation", "Payment Verification", "Committee & Study Guides", "Something else"];
+const DELEGATION = "School / University Delegation";
+const TOPICS = ["Individual Registration", DELEGATION, "Payment Verification", "Committee & Study Guides", "Something else"];
 
 type Status = { k: "idle" } | { k: "sending" } | { k: "sent" } | { k: "error"; msg: string };
 
@@ -77,7 +78,7 @@ export default function Contact() {
           <div className="rounded-3xl bg-white p-6 md:p-8">
             <div role="tablist" aria-label="How to contact" className="inline-flex rounded-full bg-mist p-1">
               {(["whatsapp", "email"] as const).map((m) => (
-                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setStatus({ k: "idle" }); }} className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${mode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}>
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { if (m === "email" && topic === DELEGATION) setTopic(TOPICS[0]); setMode(m); setStatus({ k: "idle" }); }} className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${mode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}>
                   {m === "whatsapp" ? "WhatsApp" : "Email"}
                 </button>
               ))}
@@ -93,7 +94,7 @@ export default function Contact() {
               <form className="mt-6 grid gap-4 sm:grid-cols-2" noValidate onSubmit={mode === "email" ? sendEmail : (e) => { e.preventDefault(); window.open(waLink(person.wa, text), "_blank", "noopener"); }}>
                 <label className="sm:col-span-2">
                   <span className="text-sm font-medium">Topic</span>
-                  <select className="field mt-1.5" value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.map((t) => <option key={t}>{t}</option>)}</select>
+                  <select className="field mt-1.5" value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.filter((t) => mode === "whatsapp" || t !== DELEGATION).map((t) => <option key={t}>{t}</option>)}</select>
                 </label>
                 {mode === "whatsapp" && (
                   <label className="sm:col-span-2">

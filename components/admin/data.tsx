@@ -6,7 +6,7 @@ import { defaultSettings, mergeContent, type PublicSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
 export type Registration = {
-  id: string; ref: string; created_at: string; updated_at: string; full_name: string; email: string; whatsapp: string; institution: string;
+  id: string; ref: string; created_at: string; updated_at: string; full_name: string; age: number | null; email: string; whatsapp: string; institution: string;
   category: string; reg_type: string; committee: string; seat: string; experience: string | null; status: string;
   hold_expires_at: string | null; amount: number | null; currency: string | null; proof_path: string | null; proof_submitted_at: string | null;
   payment_note: string | null; verified_at: string | null; admin_notes: string | null; email_log: { at: string; template: string; to: string; ok: boolean; error?: string }[];
@@ -20,7 +20,7 @@ export type PrivateSettings = {
   templates: Record<"received" | "confirmed" | "rejected", { subject: string; body: string }>;
 };
 
-const REG_COLS = "id, ref, created_at, updated_at, full_name, email, whatsapp, institution, category, reg_type, committee, seat, experience, status, hold_expires_at, amount, currency, proof_path, proof_submitted_at, payment_note, verified_at, admin_notes, email_log";
+const REG_COLS = "id, ref, created_at, updated_at, full_name, age, email, whatsapp, institution, category, reg_type, committee, seat, experience, status, hold_expires_at, amount, currency, proof_path, proof_submitted_at, payment_note, verified_at, admin_notes, email_log";
 
 type Ctx = {
   me: { id: string; email: string; role: Admin["role"] };
@@ -56,7 +56,15 @@ export function DataProvider({ me, children }: { me: Ctx["me"]; children: React.
       db.from("public_settings").select("data").eq("id", "main").maybeSingle(),
       rank[me.role] >= 2 ? db.from("private_settings").select("data").eq("id", "main").maybeSingle() : Promise.resolve({ data: null }),
     ]);
-    if (r.data) setRegs(r.data as Registration[]);
+    // During rollout, older databases lack the age column and store age with experience.
+    const rows = r.error?.code === "42703"
+      ? (await db.from("registrations").select(REG_COLS.replace(", age,", ",")).order("created_at", { ascending: false }).limit(5000)).data
+      : r.data;
+    if (rows) setRegs((rows as unknown as Registration[]).map((row) => {
+      const match = !row.age && row.experience?.match(/^\[MMUN-age=(\d{1,3})\](?:\n|$)/);
+      if (!match || Number(match[1]) < 1 || Number(match[1]) > 120) return row;
+      return { ...row, age: Number(match[1]), experience: row.experience!.slice(match[0].length) || null };
+    }));
     if (m.data) setMessages(m.data as Message[]);
     if (o.data) setOverrides(o.data as Override[]);
     if (a.data) setAdmins(a.data as Admin[]);

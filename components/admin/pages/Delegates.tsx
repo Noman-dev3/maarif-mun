@@ -10,8 +10,8 @@ import { Badge, Btn, Card, Drawer, Empty, fmtDate, Icon, Input, Modal, money, Pa
 const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
-  const head = ["Reference", "Registered", "Status", "Full name", "Email", "WhatsApp", "Institution", "Category", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
-  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.email, r.whatsapp, r.institution, r.category, r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
+  const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Category", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
+  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.category, r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
   const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -161,6 +161,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {row("WhatsApp", <a className="text-teal" href={`https://wa.me/${wa.startsWith("0") ? "92" + wa.slice(1) : wa}`} target="_blank" rel="noopener noreferrer">{reg.whatsapp}</a>)}
             {row("Institution", reg.institution)}
             {row("Category", reg.category)}
+            {row("Age", reg.age)}
             {row("Type", reg.reg_type)}
             {row("Committee", reg.committee)}
             {row("Seat", reg.seat)}

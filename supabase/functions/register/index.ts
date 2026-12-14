@@ -21,7 +21,15 @@ Deno.serve(async (req) => {
   const digits = f.whatsapp.replace(/\D/g, "");
   if (f.fullName.length < 3 || !EMAIL_RE.test(f.email) || digits.length < 10 || digits.length > 15 || f.institution.length < 2 || !f.seat)
     return fail("Please complete every required field.");
-  if (!["Individual Delegate", "Delegation"].includes(f.regType)) return fail("Invalid registration type.");
+  if (f.regType !== "Individual Delegate") return fail("Please register delegations via WhatsApp only.");
+  const age = body.age;
+  if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120)
+    return fail("Enter your age in whole years (1–120).");
+
+  // Remove the compatibility prefix when the dedicated age column is available.
+  const prefixAge = `[MMUN-age=${age}]`;
+  if (f.experience === prefixAge || f.experience.startsWith(prefixAge + "\n"))
+    f.experience = f.experience.slice(prefixAge.length).trim();
 
   const db = service();
   const [{ data: content }, { data: pub }] = await Promise.all([
@@ -65,14 +73,14 @@ Deno.serve(async (req) => {
   const token = [...tokenBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   const holdHours = Math.min(Math.max(Number(settings.holdHours ?? 48), 1), 720);
   const fees = settings.fees ?? {};
-  const amount = Number((f.regType === "Delegation" ? fees["Delegation"] : fees[f.category]) ?? 0) || null;
+  const amount = Number(fees[f.category] ?? 0) || null;
   const prefix = data.conference?.refPrefix ?? "MMUN-";
 
   let reg: Reg | null = null;
   for (let attempt = 0; attempt < 6 && !reg; attempt++) {
     const ref = `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
-      ref, full_name: f.fullName, email: f.email, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
+      ref, age, full_name: f.fullName, email: f.email, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
       reg_type: f.regType, committee: f.committee, seat: f.seat, experience: f.experience || null,
       status: "pending_payment", hold_expires_at: new Date(Date.now() + holdHours * 3600_000).toISOString(),
       amount, currency: settings.currency ?? "PKR", access_token_hash: await sha256(token), ip_hash: ipHash,

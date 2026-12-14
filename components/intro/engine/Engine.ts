@@ -187,11 +187,11 @@ export class Engine {
       const [day, night, clouds, br, detail, height, sky] = await Promise.all([
         L.texture(`earth/day-${q.tex}.webp`, { srgb: true, aniso: 16 }),
         L.texture(`earth/night-${q.tex}.webp`, { srgb: true }),
-        L.texture(`earth/clouds-${q.tex}.jpg`),
+        L.texture("earth/clouds-2k.jpg"),
         L.texture(`earth/bump-rough-2k.jpg`),
         L.texture(`earth/pak-detail-${q.detail}.webp`, { srgb: true, aniso: 16 }),
         L.texture(`earth/pak-height.jpg`),
-        L.texture(q.tier === "high" ? "env/milkyway-4k.webp" : "env/milkyway-2k.webp", { srgb: true }),
+        L.texture("env/milkyway-2k.webp", { srgb: true }),
       ]);
       if (this.disposed) return;
       this.earth = new Earth({ day, night, clouds, br, detail, height }, SUN, q);
@@ -200,8 +200,8 @@ export class Engine {
       // upload textures before the first visible frame to avoid a hitch
       this.renderer.compile(this.scene, this.camera);
       this.cb.onReady?.();
-      this.start();
-      void this.loadSecondary();
+      if (this.reduced) this.renderOnce();
+      else void this.loadSecondary();
     } catch (e) {
       this.cb.onError?.(e as Error);
     }
@@ -327,7 +327,7 @@ export class Engine {
 
   // ------------------------------------------------------------------ frame
   start() {
-    if (this.running || this.disposed) return;
+    if (!this.earth || this.running || this.disposed) return;
     this.running = true;
     if (this.reduced) { this.renderOnce(); return; }
     this.renderer.setAnimationLoop(() => this.frame());
@@ -488,7 +488,8 @@ export class Engine {
     const h = this.canvas.clientHeight || window.innerHeight;
     this.width = w;
     this.height = h;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr);
+    // Bound post-processing cost on large and high-density screens.
+    const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr, Math.sqrt(3_000_000 / (w * h)));
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);

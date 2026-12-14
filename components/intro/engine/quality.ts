@@ -36,11 +36,11 @@ export function detectQuality(): Quality {
 
   switch (tier) {
     case "high":
-      return { tier, maxDpr: 2, tex: "4k", matRes: "2k", detail: "hi", stars: 7000, bloom: true, msaa: 4, shadowMap: 2048, atmoSteps: 12, atmoLightSteps: 5 };
+      return { tier, maxDpr: 1.5, tex: "4k", matRes: "1k", detail: "hi", stars: 7000, bloom: true, msaa: 2, shadowMap: 2048, atmoSteps: 12, atmoLightSteps: 5 };
     case "medium":
-      return { tier, maxDpr: 1.6, tex: "4k", matRes: "1k", detail: "hi", stars: 4000, bloom: true, msaa: 2, shadowMap: 1024, atmoSteps: 8, atmoLightSteps: 4 };
+      return { tier, maxDpr: 1.25, tex: "2k", matRes: "1k", detail: "lo", stars: 4000, bloom: false, msaa: 0, shadowMap: 1024, atmoSteps: 8, atmoLightSteps: 4 };
     default:
-      return { tier, maxDpr: 1.25, tex: "2k", matRes: "1k", detail: "lo", stars: 2500, bloom: false, msaa: 0, shadowMap: 1024, atmoSteps: 6, atmoLightSteps: 3 };
+      return { tier, maxDpr: 1, tex: "2k", matRes: "1k", detail: "lo", stars: 2500, bloom: false, msaa: 0, shadowMap: 1024, atmoSteps: 6, atmoLightSteps: 3 };
   }
 }
 

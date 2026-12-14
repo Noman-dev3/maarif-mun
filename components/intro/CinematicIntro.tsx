@@ -42,7 +42,7 @@ export default function CinematicIntro() {
     const reducedMotion = window.matchMedia(RM).matches;
     let io: IntersectionObserver | null = null;
     let ro: ResizeObserver | null = null;
-    let tlTime = 0;
+    let visible = false;
 
     const unlock = () => engineRef.current?.audio.unlock();
     window.addEventListener("pointerdown", unlock, { passive: true });
@@ -58,11 +58,10 @@ export default function CinematicIntro() {
       try {
         engine = new Engine(canvas.current, detectQuality(), {
           onLoadProgress: (p) => setProgress(p),
-          onReady: () => { setPhase("ready"); document.documentElement.dataset.intro = "ready"; },
+          onReady: () => { if (visible && !reducedMotion) engine.start(); setPhase("ready"); document.documentElement.dataset.intro = "ready"; },
           onSecondaryReady: () => { setSecondaryReady(true); document.documentElement.dataset.introScene = "complete"; },
           onError: (e) => { console.error(e); setPhase((p) => (p === "loading" ? "fallback" : p)); },
           onProgress: (t) => {
-            tlTime = t;
             CAPTION_WINDOWS.forEach((c, i) => {
               const el = capRefs.current[i];
               if (!el) return;
@@ -97,8 +96,9 @@ export default function CinematicIntro() {
       ro.observe(canvas.current);
       // only render while the intro is on screen
       io = new IntersectionObserver(([e]) => {
-        if (e.isIntersecting) engine.start();
-        else if (tlTime > 0) engine.stop();
+        visible = e.isIntersecting;
+        if (visible) engine.start();
+        else engine.stop();
       });
       io.observe(section.current);
     })();
