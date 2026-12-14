@@ -66,11 +66,16 @@ export default function Payments() {
             </div>
           </div>
           <div className="rounded-xl border border-line p-4">
-            <p className="mb-1 text-sm font-semibold">Observer fee</p>
-            <p className="mb-3 text-xs text-mute">Set the separate fee for Observer registrations. You can update the amount here at any time.</p>
-            <Field label={`Observer fee (${draft.currency})`}>
-              <Input type="number" min={0} value={draft.observerFee ?? 0} onChange={(e) => set("observerFee", Math.max(0, Number(e.target.value)))} />
-            </Field>
+            <p className="mb-1 text-sm font-semibold">Observer fees</p>
+            <p className="mb-3 text-xs text-mute">Set separate Observer fees for Maarif and non-Maarif participants.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={`Maarif Observer fee (${draft.currency})`}>
+                <Input type="number" min={0} value={draft.observerFees?.maarif ?? 0} onChange={(e) => set("observerFees", { ...(draft.observerFees ?? { maarif: 0, nonMaarif: 0 }), maarif: Math.max(0, Number(e.target.value)) })} />
+              </Field>
+              <Field label={`Non-Maarif Observer fee (${draft.currency})`}>
+                <Input type="number" min={0} value={draft.observerFees?.nonMaarif ?? 0} onChange={(e) => set("observerFees", { ...(draft.observerFees ?? { maarif: 0, nonMaarif: 0 }), nonMaarif: Math.max(0, Number(e.target.value)) })} />
+              </Field>
+            </div>
           </div>
           <div className="rounded-xl border border-line p-4">
             <div className="flex items-center justify-between gap-3">
