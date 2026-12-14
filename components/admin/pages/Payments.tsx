@@ -52,13 +52,13 @@ export default function Payments() {
           </div>
           <div>
             <p className="mb-2 text-[13px] font-semibold">Delegate rates</p>
-            <p className="mb-3 text-xs text-mute">Set separate base fees for school and private delegates. Existing category fees are used as the fallback until a separate rate is saved.</p>
+            <p className="mb-3 text-xs text-mute">Set separate base fees for Maarif school delegates and private / independent delegates. The Maarif school rate is only for delegates representing a Maarif school; other schools should use the private rate. Existing category fees are used as the fallback until a separate rate is saved.</p>
             <div className="space-y-3">
               {content.categories.map((category) => (
                 <div key={category.id} className="rounded-xl border border-line p-3">
                   <p className="mb-3 text-sm font-semibold">{category.name} <span className="font-normal text-mute">({category.range})</span></p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="School delegate fee"><Input type="number" min={0} value={rateFor(category.id, "school")} onChange={(e) => setRate(category.id, "school", Math.max(0, Number(e.target.value)))} /></Field>
+                    <Field label="Maarif school delegate fee"><Input type="number" min={0} value={rateFor(category.id, "school")} onChange={(e) => setRate(category.id, "school", Math.max(0, Number(e.target.value)))} /></Field>
                     <Field label="Private delegate fee"><Input type="number" min={0} value={rateFor(category.id, "private")} onChange={(e) => setRate(category.id, "private", Math.max(0, Number(e.target.value)))} /></Field>
                   </div>
                 </div>
