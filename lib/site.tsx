@@ -11,12 +11,12 @@ export type PricingConfig = {
   earlyBird: { enabled: boolean; discountType: "percent" | "fixed"; discountValue: number; cutoffAt: string };
 };
 export type PublicSettings = {
-  registrationOpen: boolean; holdHours: number; currency: string; fees: Record<string, number>; observerFee: number;
+  registrationOpen: boolean; holdHours: number; currency: string; fees: Record<string, number>; observerFee: number; observerFees: { maarif: number; nonMaarif: number };
   pricing: PricingConfig;
   qrUrl: string; accounts: PaymentAccount[]; instructions: string; turnstileSiteKey?: string;
 };
 export const defaultSettings: PublicSettings = {
-  registrationOpen: true, holdHours: 48, currency: "PKR", fees: {}, observerFee: 0,
+  registrationOpen: true, holdHours: 48, currency: "PKR", fees: {}, observerFee: 0, observerFees: { maarif: 0, nonMaarif: 0 },
   pricing: { rates: {}, earlyBird: { enabled: false, discountType: "percent", discountValue: 0, cutoffAt: "" } },
   qrUrl: "", accounts: [], instructions: "",
 };
