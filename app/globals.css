@@ -27,10 +27,10 @@
 }
 
 :root {
-  --intro-h: 430vh;
+  --intro-h: 580vh;
 }
 @media (max-width: 767px) {
-  :root { --intro-h: 390vh; }
+  :root { --intro-h: 520vh; }
 }
 
 html { background: #000; scroll-behavior: smooth; scroll-padding-top: 76px; }

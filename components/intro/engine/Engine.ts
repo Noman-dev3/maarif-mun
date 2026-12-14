@@ -33,7 +33,7 @@ export type State = ReturnType<typeof initialState>;
 export { T };
 type Key = keyof State;
 /** Per-frame critically-damped follow rate (1/s) applied on top of the scroll scrub. */
-const FOLLOW = 7.5;
+const FOLLOW = 5;
 
 const S_POS = new THREE.Vector3(0, 0, 11.2); // the diplomatic stage, hovering above Pakistan
 const SUN_OPEN = new THREE.Vector3(-0.9, 0.26, 0.28).normalize(); // half-lit planet for the opening
@@ -69,7 +69,6 @@ export class Engine {
   private t0 = performance.now();
   private now() { return (performance.now() - this.t0) / 1000; }
   private tl?: gsap.core.Timeline;
-  private prevSwing = 0;
   private vis = initialState(); // smoothed copy of `state` that the frame actually renders
   private vel = initialState(); // velocities for the critically damped follow
   private lastFrame = -1;
@@ -241,6 +240,7 @@ export class Engine {
       if (this.disposed) return;
 
       this.gavel = new GavelSet({ albedo: wA, normal: wN, rough: wR }, env);
+      this.gavel.onImpact = (now) => this.impact(now);
       this.stage.add(this.gavel.group);
       this.ring = new FlagRing(flagTex, ratios, linen, env, brushedTexture());
       this.stage.add(this.ring.group);
@@ -273,7 +273,7 @@ export class Engine {
     const I = T.impact;
     const tl = gsap.timeline({
       defaults: { ease: "none" },
-      scrollTrigger: { trigger: section, start: "top top", end: "bottom bottom", scrub: 0.8 },
+      scrollTrigger: { trigger: section, start: "top top", end: "bottom bottom", scrub: 1.2 },
       onUpdate: () => {
         this.cb.onProgress?.(tl.time());
       },
@@ -290,8 +290,8 @@ export class Engine {
       .to(s, { cam: 4, upMix: 1, duration: 7, ease: "sine.inOut" }, 23)
       .to(s, { blockIn: 1, duration: 5, ease: "power3.out" }, 24)
       .to(s, { gavelIn: 1, duration: 4.5, ease: "power2.out" }, 26)
-      .to(s, { windup: 1, duration: 2, ease: "sine.inOut" }, 30.2)
-      .to(s, { swing: 1, duration: I - 32.2, ease: "power3.in" }, 32.2)
+      .to(s, { windup: 1, duration: 2.2, ease: "sine.inOut" }, 31)
+      .to(s, { swing: 1, duration: 0.4 }, I - 0.4) // trigger only — the strike plays in real time
       .to(s, { gavelOut: 1, duration: 5.5, ease: "power2.inOut" }, I + 1.4)
       // Scene 03 — the flags unfold out of the strike in one continuous dolly
       .to(s, { cam: 5, duration: 11, ease: "sine.inOut" }, I + 0.3)
@@ -318,9 +318,8 @@ export class Engine {
     return this.tl;
   }
 
-  impact() {
-    const now = this.now();
-    this.gavel?.impact(now);
+  /** Called by the gavel the instant its head meets the block. */
+  private impact(now: number) {
     this.shakeT = now;
     this.flashT = now;
     this.audio.strike(1);
@@ -347,11 +346,6 @@ export class Engine {
   private frame(still = false) {
     const t = still ? 0 : this.now();
     const s = this.follow(t, still);
-    // the strike lands when the *rendered* gavel meets the block, so sound, shake and shockwave are in sync
-    if (!still) {
-      if (this.prevSwing < 0.985 && s.swing >= 0.985 && s.gavelIn > 0.5 && s.gavelOut < 0.2) this.impact();
-      this.prevSwing = s.swing;
-    }
     const cam = this.camera;
     const { a, b, c } = this.tmp;
 
@@ -416,7 +410,7 @@ export class Engine {
     this.rim.target.position.copy(subject);
     this.rim.position.copy(subject).add(new THREE.Vector3(6, 14, -4));
 
-    this.gavel?.update(t, { blockIn: s.blockIn, gavelIn: s.gavelIn, windup: s.windup, swing: s.swing, gavelOut: s.gavelOut });
+    this.gavel?.update(t, { blockIn: s.blockIn, gavelIn: s.gavelIn, windup: s.windup, trigger: this.state.swing, gavelOut: s.gavelOut });
     if (this.gavel) this.gavel.block.visible = s.blockIn > 0.001 && s.bookTurn < 0.99;
     this.ring?.update(t, { ringIn: s.ringIn, ringSpin: s.ringSpin, dim: s.earthDim });
     if (this.ring) {

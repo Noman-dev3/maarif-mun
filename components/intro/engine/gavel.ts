@@ -114,17 +114,20 @@ export class GavelSet {
         vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
         fragmentShader: /* glsl */ `
           uniform float uR, uA; varying vec2 vP;
+          float ring(float d, float r, float w){ return smoothstep(r - w, r, d) * smoothstep(r + w * 0.5, r, d); }
           void main(){
             float d = length(vP);
-            float edge = smoothstep(uR - 0.05, uR, d) * smoothstep(uR + 0.05, uR, d);
-            float trail = smoothstep(uR * 0.6, uR, d) * step(d, uR) * 0.06;
-            vec3 c = vec3(0.89, 0.72, 0.45) * (edge * 0.32 + trail);
+            float rim = smoothstep(0.075, 0.095, d);          // never draw under the block itself
+            float fade = 1.0 - smoothstep(0.5, 1.0, d);        // dissolve as it travels
+            float e = ring(d, uR, 0.03) + 0.5 * ring(d, uR * 0.74, 0.022) + 0.22 * ring(d, uR * 0.52, 0.018);
+            float trail = smoothstep(uR * 0.45, uR, d) * step(d, uR) * 0.07;
+            vec3 c = vec3(1.0, 0.8, 0.52) * (e * 0.95 + trail) * fade * rim;
             gl_FragColor = vec4(c * uA, 1.0);
           }`,
       }),
     );
     this.shock.scale.setScalar(12);
-    this.shock.position.z = 0.01;
+    this.shock.position.z = 0.02;
     this.shock.visible = false;
 
     this.group.add(this.block, this.pivot, this.light, this.shock);
@@ -147,12 +150,21 @@ export class GavelSet {
   }
 
   private hitT = -1;
+  private strikeT = -1;
+  private struck = false;
+  private fromSw = 0;
+  private cur = 0;
+  private lastNow = -1;
+  /** Fired the instant the head meets the block (sound, camera shake). */
+  onImpact?: (now: number) => void;
 
   /**
    * @param windup 0..1 — the hand draws the gavel back a little further before the strike.
    * @param swing 0 = raised, 1 = head on the block. @param gavelIn / gavelOut bring it in and lift it away.
    */
-  update(now: number, s: { blockIn: number; gavelIn: number; windup: number; swing: number; gavelOut: number }) {
+  update(now: number, s: { blockIn: number; gavelIn: number; windup: number; trigger: number; gavelOut: number }) {
+    const dt = this.lastNow < 0 ? 0 : Math.min(0.1, now - this.lastNow);
+    this.lastNow = now;
     const bi = THREE.MathUtils.clamp(s.blockIn, 0, 1);
     this.block.visible = bi > 0.001;
     this.block.position.z = -1.6 * (1 - bi);
@@ -162,7 +174,7 @@ export class GavelSet {
     let bounce = 0, squash = 0;
     if (this.hitT >= 0) {
       const k = now - this.hitT;
-      if (k > 1.6 || s.swing < 0.9) this.hitT = -1;
+      if (k > 1.6 || !this.struck) this.hitT = -1;
       else {
         // the head rebounds off the block twice, each hop lower (energy lost to the wood)
         bounce = THREE.MathUtils.degToRad(6.5) * Math.exp(-k * 4.2) * Math.abs(Math.sin(k * 10.5));
@@ -177,7 +189,22 @@ export class GavelSet {
     this.pivot.visible = g > 0.001 && out < 0.999;
     this.setGavelOpacity(1 - THREE.MathUtils.smoothstep(out, 0.45, 1));
 
-    const sw = THREE.MathUtils.clamp(s.swing, 0, 1);
+    // The strike itself is played in real time once the scroll reaches it: a real swing accelerates
+    // all the way into the wood, so the head always lands flat on the block, at any scroll speed.
+    if (!this.struck && s.trigger >= 0.999 && g > 0.6 && out < 0.2) {
+      this.struck = true; this.strikeT = now; this.fromSw = this.cur;
+    } else if (this.struck && s.trigger < 0.5) {
+      this.struck = false; this.strikeT = -1;
+    }
+    let sw: number;
+    if (this.struck) {
+      const p = this.strikeT >= 0 ? Math.min(1, (now - this.strikeT) / 0.3) : 1;
+      sw = this.fromSw + (1 - this.fromSw) * p * p * p;
+      if (p >= 1 && this.strikeT >= 0) { this.strikeT = -1; this.impact(now); this.onImpact?.(now); }
+    } else {
+      sw = this.cur * Math.exp(-dt * 5); // eases back up when scrolling backwards
+    }
+    this.cur = sw;
     const raised = THREE.MathUtils.degToRad(34) + THREE.MathUtils.degToRad(7) * THREE.MathUtils.clamp(s.windup, 0, 1);
     // a held gavel is never perfectly still: a slow, faint sway while it waits
     const hold = Math.sin(now * 1.35) * THREE.MathUtils.degToRad(0.7) * g * (1 - sw) * (1 - out);
@@ -198,8 +225,8 @@ export class GavelSet {
       if (t > 1) { this.shockT = -1; this.shock.visible = false; }
       else {
         const e = 1 - Math.pow(1 - t, 3);
-        this.shock.material.uniforms.uR.value = 0.08 + e * 0.92;
-        this.shock.material.uniforms.uA.value = Math.sin(Math.PI * Math.min(1, t * 1.6)) * (1 - t);
+        this.shock.material.uniforms.uR.value = 0.085 + e * 0.9;
+        this.shock.material.uniforms.uA.value = Math.min(1, t * 14) * Math.pow(1 - t, 1.6) * 1.4;
       }
     }
     if (this.pulseT >= 0) {
