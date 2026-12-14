@@ -16,6 +16,7 @@ export type Message = { id: string; created_at: string; name: string; email: str
 export type Override = { committee: string; seat: string; status: "available" | "pending" | "taken"; note: string | null };
 export type PrivateSettings = {
   adminRecipients: string[]; fromName: string; fromEmail: string; replyTo: string; siteUrl?: string;
+  smtpHost?: string; smtpPort?: number; smtpUsername?: string;
   notify: { newRegistration: boolean; proofSubmitted: boolean };
   templates: Record<"received" | "confirmed" | "rejected", { subject: string; body: string }>;
 };

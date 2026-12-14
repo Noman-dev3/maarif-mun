@@ -21,7 +21,8 @@ Deno.serve(async (req) => {
   const digits = f.whatsapp.replace(/\D/g, "");
   if (f.fullName.length < 3 || !EMAIL_RE.test(f.email) || digits.length < 10 || digits.length > 15 || f.institution.length < 2 || !f.seat)
     return fail("Please complete every required field.");
-  if (f.regType !== "Individual Delegate") return fail("Please register delegations via WhatsApp only.");
+  const delegateType = f.regType === "Individual Delegate" ? "School Delegate" : f.regType;
+  if (!["School Delegate", "Private Delegate"].includes(delegateType)) return fail("Choose School Delegate or Private Delegate.");
   const age = body.age;
   if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120)
     return fail("Enter your age in whole years (1–120).");
@@ -36,7 +37,10 @@ Deno.serve(async (req) => {
     db.from("site_content").select("data").eq("id", "main").single(),
     db.from("public_settings").select("data").eq("id", "main").single(),
   ]);
-  const settings = (pub?.data ?? {}) as { registrationOpen?: boolean; holdHours?: number; fees?: Record<string, number>; currency?: string; turnstileSiteKey?: string };
+  const settings = (pub?.data ?? {}) as {
+    registrationOpen?: boolean; holdHours?: number; fees?: Record<string, number>; currency?: string; turnstileSiteKey?: string;
+    pricing?: { rates?: Record<string, { school?: number; private?: number }>; earlyBird?: { enabled?: boolean; discountType?: "percent" | "fixed"; discountValue?: number; cutoffAt?: string } };
+  };
   if (settings.registrationOpen === false) return fail("Registration is currently closed.", 403);
 
   const data = (content?.data ?? {}) as { committees?: Committee[]; categories?: { id: string }[]; conference?: { refPrefix?: string } };
@@ -72,8 +76,20 @@ Deno.serve(async (req) => {
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const token = [...tokenBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   const holdHours = Math.min(Math.max(Number(settings.holdHours ?? 48), 1), 720);
-  const fees = settings.fees ?? {};
-  const amount = Number(fees[f.category] ?? 0) || null;
+  const rateType = delegateType === "Private Delegate" ? "private" : "school";
+  const configuredRate = settings.pricing?.rates?.[f.category]?.[rateType];
+  const baseAmount = Math.max(0, Number(configuredRate ?? settings.fees?.[f.category] ?? 0) || 0);
+  const earlyBird = settings.pricing?.earlyBird;
+  const cutoff = earlyBird?.cutoffAt ? Date.parse(earlyBird.cutoffAt) : Number.NaN;
+  const earlyBirdActive = !!earlyBird?.enabled && Number.isFinite(cutoff) && Date.now() <= cutoff;
+  const discountValue = Math.max(0, Number(earlyBird?.discountValue ?? 0) || 0);
+  const discountAmount = earlyBirdActive
+    ? earlyBird?.discountType === "fixed"
+      ? discountValue
+      : baseAmount * Math.min(100, discountValue) / 100
+    : 0;
+  const calculatedAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
+  const amount = baseAmount > 0 ? calculatedAmount : null;
   const prefix = data.conference?.refPrefix ?? "MMUN-";
 
   let reg: Reg | null = null;
@@ -81,7 +97,7 @@ Deno.serve(async (req) => {
     const ref = `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
       ref, age, full_name: f.fullName, email: f.email, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
-      reg_type: f.regType, committee: f.committee, seat: f.seat, experience: f.experience || null,
+      reg_type: delegateType, committee: f.committee, seat: f.seat, experience: f.experience || null,
       status: "pending_payment", hold_expires_at: new Date(Date.now() + holdHours * 3600_000).toISOString(),
       amount, currency: settings.currency ?? "PKR", access_token_hash: await sha256(token), ip_hash: ipHash,
     }).select(REG_COLUMNS).single();

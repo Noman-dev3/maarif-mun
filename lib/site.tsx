@@ -5,12 +5,20 @@ import { defaultContent, type SeatStatus, type SiteContent } from "@/lib/content
 import { supabase } from "@/lib/supabase";
 
 export type PaymentAccount = { label: string; bank: string; title: string; number: string; iban?: string };
+export type PricingRate = { school: number; private: number };
+export type PricingConfig = {
+  rates: Record<string, Partial<PricingRate>>;
+  earlyBird: { enabled: boolean; discountType: "percent" | "fixed"; discountValue: number; cutoffAt: string };
+};
 export type PublicSettings = {
   registrationOpen: boolean; holdHours: number; currency: string; fees: Record<string, number>;
+  pricing: PricingConfig;
   qrUrl: string; accounts: PaymentAccount[]; instructions: string; turnstileSiteKey?: string;
 };
 export const defaultSettings: PublicSettings = {
-  registrationOpen: true, holdHours: 48, currency: "PKR", fees: {}, qrUrl: "", accounts: [], instructions: "",
+  registrationOpen: true, holdHours: 48, currency: "PKR", fees: {},
+  pricing: { rates: {}, earlyBird: { enabled: false, discountType: "percent", discountValue: 0, cutoffAt: "" } },
+  qrUrl: "", accounts: [], instructions: "",
 };
 
 type Ctx = { content: SiteContent; settings: PublicSettings; seatStatus: Map<string, SeatStatus>; live: boolean; refreshSeats: () => Promise<void> };

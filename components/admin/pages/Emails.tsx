@@ -10,7 +10,8 @@ const VARS = ["name", "ref", "committee", "seat", "category", "institution", "am
 const TPL = { received: "Registration received", confirmed: "Seat confirmed", rejected: "Payment not verified" } as const;
 
 const EMPTY: PrivateSettings = {
-  adminRecipients: [], fromName: "MAARIF MUN Secretariat", fromEmail: "", replyTo: "", siteUrl: "",
+  adminRecipients: [], fromName: "MAARIF MUN", fromEmail: "iq.maarifmun@gmail.com", replyTo: "iq.maarifmun@gmail.com", siteUrl: "",
+  smtpHost: "smtp.gmail.com", smtpPort: 465, smtpUsername: "iq.maarifmun@gmail.com",
   notify: { newRegistration: true, proofSubmitted: true },
   templates: { received: { subject: "", body: "" }, confirmed: { subject: "", body: "" }, rejected: { subject: "", body: "" } },
 };
@@ -23,7 +24,7 @@ export default function Emails() {
   const [base, setBase] = useState(src);
   const [saving, setSaving] = useState(false);
   const [secrets, setSecrets] = useState<Secret[]>([]);
-  const [keyInput, setKeyInput] = useState({ RESEND_API_KEY: "", TURNSTILE_SECRET: "" });
+  const [keyInput, setKeyInput] = useState({ SMTP_PASSWORD: "", RESEND_API_KEY: "", TURNSTILE_SECRET: "" });
   const [recipient, setRecipient] = useState("");
   const [testTo, setTestTo] = useState("");
   const [tpl, setTpl] = useState<keyof typeof TPL>("received");
@@ -41,11 +42,12 @@ export default function Emails() {
     if (error || !saved?.length) return toast(error?.message ?? "Not saved — your session may have expired. Sign in again.", "err");
     toast("Email settings saved"); await reload();
   };
-  const saveSecret = async (name: "RESEND_API_KEY" | "TURNSTILE_SECRET", value: string) => {
-    const { error } = await supabase().rpc("set_secret", { p_name: name, p_value: value });
+  const saveSecret = async (name: "SMTP_PASSWORD" | "RESEND_API_KEY" | "TURNSTILE_SECRET", value: string) => {
+    const secretValue = name === "SMTP_PASSWORD" ? value.replace(/\s+/g, "") : value;
+    const { error } = await supabase().rpc("set_secret", { p_name: name, p_value: secretValue });
     if (error) return toast(error.message === "not allowed" ? "Only the owner can change API keys." : error.message, "err");
     setKeyInput({ ...keyInput, [name]: "" });
-    toast(value ? "Key saved securely" : "Key removed"); await loadSecrets();
+    toast(secretValue ? "Credential saved securely" : "Credential removed"); await loadSecrets();
   };
   const addRecipient = () => {
     const e = recipient.trim().toLowerCase();
@@ -58,37 +60,66 @@ export default function Emails() {
     const r = await callFn("admin", { action: "test-email", to: testTo }, { auth: true });
     if (r.ok) toast(`Test email sent to ${testTo}`); else toast(r.error, "err");
   };
+  const smtpSecret = secrets.find((s) => s.name === "SMTP_PASSWORD");
   const resend = secrets.find((s) => s.name === "RESEND_API_KEY");
-  const turn = secrets.find((s) => s.name === "TURNSTILE_SECRET");
-  const ready = resend?.is_set && draft.fromEmail && draft.adminRecipients.length;
+  const smtpReady = !!smtpSecret?.is_set && !!draft.smtpHost && !!draft.smtpUsername && !!draft.fromEmail && draft.adminRecipients.length > 0;
+  const resendReady = !!resend?.is_set && !!draft.fromEmail && draft.adminRecipients.length > 0;
+  const ready = smtpReady || resendReady;
 
   return (
     <>
       <PageHead title="Email & API" sub="Where registration emails come from, and who receives them." />
       <div className={`mb-5 flex items-start gap-3 rounded-2xl px-5 py-4 text-sm ${ready ? "bg-teal-l text-teal-d" : "bg-[#fff6e5] text-[#8a5a00]"}`}>
         <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${ready ? "bg-teal" : "bg-gold"}`} />
-        {ready ? "Email is configured. Delegates and the Secretariat receive messages automatically." : "Email isn't fully set up yet. Add a Resend API key, a sender address on your verified domain, and at least one recipient."}
+        {smtpReady ? "Gmail SMTP is configured. Delegate and Secretariat emails will be sent through Gmail." : resendReady ? "Gmail SMTP is not configured yet. Resend remains active as a temporary fallback." : "Email isn't fully configured. Add a Gmail App Password, sender address and at least one Secretariat recipient."}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="space-y-5 p-6">
-          <p className="text-lg font-semibold">Resend</p>
-          {[["RESEND_API_KEY", "Resend API key", "Create one at resend.com → API Keys (permission: Sending access).", resend] as const, ["TURNSTILE_SECRET", "Turnstile secret key (optional)", "Only if you added a Turnstile site key under Payments.", turn] as const].map(([name, label, hint, st]) => (
-            <Field key={name} label={label} hint={<>{hint} {st?.is_set ? <b className="text-teal-d">Saved ({st.hint}).</b> : <b>Not set.</b>} Keys are stored in a locked table that only the server can read — they can never be read back from the dashboard.</>}>
-              <div className="flex gap-2">
-                <Input type="password" placeholder={st?.is_set ? "Enter a new key to replace" : name === "RESEND_API_KEY" ? "re_…" : "0x…"} value={keyInput[name]} onChange={(e) => setKeyInput({ ...keyInput, [name]: e.target.value.trim() })} disabled={!owner} autoComplete="off" />
-                <Btn variant="dark" disabled={!owner || !keyInput[name]} onClick={() => saveSecret(name, keyInput[name])}>Save</Btn>
-                {st?.is_set && owner && <Btn variant="ghost" onClick={() => saveSecret(name, "")}>Remove</Btn>}
-              </div>
-            </Field>
-          ))}
-          {!owner && <p className="text-xs text-mute">Only the owner can change API keys.</p>}
+          <div>
+            <p className="text-lg font-semibold">Gmail SMTP</p>
+            <p className="mt-1 text-sm text-mute">Email delivery uses Gmail over encrypted SMTP. Use a Google App Password, not the account sign-in password.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="SMTP host"><Input value={draft.smtpHost ?? "smtp.gmail.com"} onChange={(e) => setDraft({ ...draft, smtpHost: e.target.value.trim() })} /></Field>
+            <Field label="SMTP port" hint="Gmail SSL: 465. Supabase blocks outbound ports 25 and 587."><Input type="number" min={1} max={65535} value={draft.smtpPort ?? 465} onChange={(e) => setDraft({ ...draft, smtpPort: Number(e.target.value) })} /></Field>
+            <Field label="SMTP username"><Input type="email" value={draft.smtpUsername ?? ""} onChange={(e) => setDraft({ ...draft, smtpUsername: e.target.value.trim() })} /></Field>
+            <Field label="Sender email" hint="For Gmail, use the authenticated mailbox or a verified send-as alias."><Input type="email" value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value.trim() })} /></Field>
+          </div>
+          <Field label="Google App Password" hint={<>{secrets.find((s) => s.name === "SMTP_PASSWORD")?.is_set ? <b className="text-teal-d">Saved securely. Enter a new value to replace it.</b> : <b>Not configured.</b>} Enable 2-Step Verification on Google, then create an App Password. This password is write-only and stored server-side.</>}>
+            <div className="flex gap-2">
+              <Input type="password" placeholder="16-character Google App Password" value={keyInput.SMTP_PASSWORD} onChange={(e) => setKeyInput({ ...keyInput, SMTP_PASSWORD: e.target.value })} disabled={!owner} autoComplete="new-password" />
+              <Btn variant="dark" disabled={!owner || !keyInput.SMTP_PASSWORD.trim()} onClick={() => saveSecret("SMTP_PASSWORD", keyInput.SMTP_PASSWORD)}>Save</Btn>
+              {secrets.find((s) => s.name === "SMTP_PASSWORD")?.is_set && owner && <Btn variant="ghost" onClick={() => saveSecret("SMTP_PASSWORD", "")}>Remove</Btn>}
+            </div>
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Sender name"><Input value={draft.fromName} onChange={(e) => setDraft({ ...draft, fromName: e.target.value })} /></Field>
-            <Field label="Sender email" hint="Must be on a domain verified in Resend, e.g. registrations@yourdomain.com"><Input type="email" value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value.trim() })} /></Field>
+            <Field label="Reply-to address"><Input type="email" value={draft.replyTo} onChange={(e) => setDraft({ ...draft, replyTo: e.target.value.trim() })} /></Field>
           </div>
-          <Field label="Reply-to for delegate emails" hint="When a delegate replies to an email, it goes here. Defaults to the first recipient below."><Input type="email" value={draft.replyTo} onChange={(e) => setDraft({ ...draft, replyTo: e.target.value.trim() })} /></Field>
-          <Field label="Website address" hint="Used for the dashboard link in Secretariat emails, e.g. https://maarifmun.com"><Input value={draft.siteUrl ?? ""} onChange={(e) => setDraft({ ...draft, siteUrl: e.target.value.trim() })} /></Field>
+          <Field label="Website address" hint="Used for the dashboard link in Secretariat emails."><Input value={draft.siteUrl ?? ""} onChange={(e) => setDraft({ ...draft, siteUrl: e.target.value.trim() })} /></Field>
+          {!owner && <p className="text-xs text-mute">Only the owner can change SMTP credentials.</p>}
+          <div className="border-t border-line pt-4">
+            <p className="font-semibold">Resend fallback (optional)</p>
+            <p className="mb-3 mt-1 text-xs text-mute">Kept as a temporary fallback until Gmail SMTP is configured. SMTP takes priority once an App Password is saved.</p>
+            {(() => {
+              const st = secrets.find((s) => s.name === "RESEND_API_KEY");
+              return <Field label="Resend API key" hint={st?.is_set ? `Saved (${st.hint}).` : "Not set."}>
+                <div className="flex gap-2">
+                  <Input type="password" placeholder={st?.is_set ? "Enter a new key to replace" : "re_…"} value={keyInput.RESEND_API_KEY} onChange={(e) => setKeyInput({ ...keyInput, RESEND_API_KEY: e.target.value.trim() })} disabled={!owner} autoComplete="off" />
+                  <Btn variant="dark" disabled={!owner || !keyInput.RESEND_API_KEY} onClick={() => saveSecret("RESEND_API_KEY", keyInput.RESEND_API_KEY)}>Save</Btn>
+                  {st?.is_set && owner && <Btn variant="ghost" onClick={() => saveSecret("RESEND_API_KEY", "")}>Remove</Btn>}
+                </div>
+              </Field>;
+            })()}
+          </div>
+          <Field label="Turnstile secret key (optional)" hint={secrets.find((s) => s.name === "TURNSTILE_SECRET")?.is_set ? "Saved securely." : "Not set."}>
+            <div className="flex gap-2">
+              <Input type="password" placeholder="0x…" value={keyInput.TURNSTILE_SECRET} onChange={(e) => setKeyInput({ ...keyInput, TURNSTILE_SECRET: e.target.value.trim() })} disabled={!owner} autoComplete="off" />
+              <Btn variant="dark" disabled={!owner || !keyInput.TURNSTILE_SECRET} onClick={() => saveSecret("TURNSTILE_SECRET", keyInput.TURNSTILE_SECRET)}>Save</Btn>
+              {secrets.find((s) => s.name === "TURNSTILE_SECRET")?.is_set && owner && <Btn variant="ghost" onClick={() => saveSecret("TURNSTILE_SECRET", "")}>Remove</Btn>}
+            </div>
+          </Field>
         </Card>
 
         <div className="space-y-5">

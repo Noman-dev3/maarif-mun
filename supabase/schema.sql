@@ -72,14 +72,14 @@ $$;
 create or replace function public.secret_status() returns table(name text, is_set boolean, hint text, updated_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select n.name, s.value is not null, case when s.value is null then null else '••••' || right(s.value, 4) end, s.updated_at
-  from (values ('RESEND_API_KEY'),('TURNSTILE_SECRET')) n(name) left join public.secrets s on s.name = n.name
+  from (values ('SMTP_PASSWORD'),('RESEND_API_KEY'),('TURNSTILE_SECRET')) n(name) left join public.secrets s on s.name = n.name
   where public.is_admin('admin');
 $$;
 create or replace function public.set_secret(p_name text, p_value text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin('owner') then raise exception 'not allowed'; end if;
-  if p_name not in ('RESEND_API_KEY','TURNSTILE_SECRET') then raise exception 'unknown secret'; end if;
+  if p_name not in ('SMTP_PASSWORD','RESEND_API_KEY','TURNSTILE_SECRET') then raise exception 'unknown secret'; end if;
   if p_value is null or length(p_value) = 0 then delete from public.secrets where name = p_name;
   else insert into public.secrets(name, value, updated_at, updated_by) values (p_name, p_value, now(), auth.uid())
        on conflict (name) do update set value = excluded.value, updated_at = now(), updated_by = auth.uid(); end if;
@@ -155,4 +155,4 @@ alter publication supabase_realtime add table public.registrations, public.conta
 -- ───────── default rows (settings are then edited from the dashboard)
 insert into public.site_content (id) values ('main') on conflict do nothing;
 insert into public.public_settings (id, data) values ('main', '{"registrationOpen": true, "holdHours": 48, "currency": "PKR", "fees": {}, "qrUrl": "", "accounts": [], "instructions": ""}') on conflict do nothing;
-insert into public.private_settings (id, data) values ('main', '{"adminRecipients": [], "fromName": "MAARIF MUN Secretariat", "fromEmail": "", "replyTo": "", "notify": {"newRegistration": true, "proofSubmitted": true}, "templates": {}}') on conflict do nothing;
+insert into public.private_settings (id, data) values ('main', '{"adminRecipients": [], "fromName": "MAARIF MUN", "fromEmail": "iq.maarifmun@gmail.com", "replyTo": "iq.maarifmun@gmail.com", "smtpHost": "smtp.gmail.com", "smtpPort": 465, "smtpUsername": "iq.maarifmun@gmail.com", "notify": {"newRegistration": true, "proofSubmitted": true}, "templates": {}}') on conflict do nothing;

@@ -34,15 +34,21 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 type Templates = Record<string, { subject: string; body: string }>;
 export type PrivateSettings = {
   adminRecipients?: string[]; fromName?: string; fromEmail?: string; replyTo?: string; siteUrl?: string;
+  smtpHost?: string; smtpPort?: number; smtpUsername?: string;
   notify?: { newRegistration?: boolean; proofSubmitted?: boolean }; templates?: Templates;
 };
 
 export async function loadEmailConfig(db: SupabaseClient) {
-  const [{ data: priv }, { data: key }] = await Promise.all([
+  const [{ data: priv }, { data: key }, { data: smtp }] = await Promise.all([
     db.from("private_settings").select("data").eq("id", "main").single(),
     db.from("secrets").select("value").eq("name", "RESEND_API_KEY").maybeSingle(),
+    db.from("secrets").select("value").eq("name", "SMTP_PASSWORD").maybeSingle(),
   ]);
-  return { settings: (priv?.data ?? {}) as PrivateSettings, apiKey: (key?.value as string | undefined) ?? "" };
+  return {
+    settings: (priv?.data ?? {}) as PrivateSettings,
+    apiKey: (key?.value as string | undefined) ?? "",
+    smtpPassword: (smtp?.value as string | undefined) ?? "",
+  };
 }
 
 export const render = (tpl: string, vars: Record<string, string>) =>
@@ -65,21 +71,136 @@ export function emailHtml(text: string, heading: string) {
 </table></td></tr></table></body></html>`;
 }
 
-export async function sendEmail(
-  cfg: { settings: PrivateSettings; apiKey: string },
+function base64Utf8(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+const wrapBase64 = (value: string) => value.match(/.{1,76}/g)?.join("\r\n") ?? value;
+const safeHeader = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
+const encodedHeader = (value: string) => /^[\x20-\x7e]*$/.test(value) ? safeHeader(value) : "=?UTF-8?B?" + base64Utf8(safeHeader(value)) + "?=";
+
+async function sendSmtpEmail(
+  settings: PrivateSettings,
+  password: string,
   msg: { to: string[]; subject: string; text: string; heading: string; replyTo?: string },
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
-  const { settings, apiKey } = cfg;
-  if (!apiKey) return { ok: false, error: "Resend API key not set" };
-  if (!settings.fromEmail) return { ok: false, error: "Sender address not set" };
+  const host = safeHeader(settings.smtpHost || "smtp.gmail.com");
+  const port = Number(settings.smtpPort ?? 465);
+  const username = safeHeader(settings.smtpUsername || "");
+  const fromEmail = safeHeader(settings.fromEmail || username);
+  if (!host || /[^a-zA-Z0-9.:-]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535)
+    return { ok: false, error: "Invalid SMTP host or port." };
+  if (port === 25 || port === 587)
+    return { ok: false, error: "Supabase Edge Functions block outbound SMTP ports 25 and 587. Use implicit TLS on port 465." };
+  if (!EMAIL_RE.test(username) || !EMAIL_RE.test(fromEmail))
+    return { ok: false, error: "Enter a valid SMTP username and sender email address." };
+  const recipients = msg.to.filter((x) => EMAIL_RE.test(x));
+  if (!recipients.length) return { ok: false, error: "No valid recipients." };
+
+  let conn: Deno.Conn | undefined;
+  let reader: ReadableStreamDefaultReader<string> | undefined;
+  let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
+  try {
+    conn = await Deno.connectTls({ hostname: host, port });
+    reader = conn.readable.pipeThrough(new TextDecoderStream()).getReader();
+    writer = conn.writable.getWriter();
+    let buffer = "";
+    const line = async () => {
+      while (true) {
+        const at = buffer.indexOf("\n");
+        if (at >= 0) {
+          const out = buffer.slice(0, at).replace(/\r$/, "");
+          buffer = buffer.slice(at + 1);
+          return out;
+        }
+        const next = await reader!.read();
+        if (next.done) throw new Error("SMTP connection closed unexpectedly.");
+        buffer += next.value;
+      }
+    };
+    const reply = async () => {
+      const lines: string[] = [];
+      let code = 0;
+      while (true) {
+        const current = await line();
+        lines.push(current);
+        const match = current.match(/^(\d{3})([ -])/);
+        if (!match) throw new Error("Invalid SMTP response: " + current.slice(0, 180));
+        code = Number(match[1]);
+        if (match[2] === " ") break;
+      }
+      return { code, message: lines.join(" | ") };
+    };
+    const command = async (value: string, accepted: number[]) => {
+      await writer!.write(new TextEncoder().encode(value + "\r\n"));
+      const response = await reply();
+      if (!accepted.includes(response.code)) throw new Error("SMTP " + response.code + ": " + response.message.slice(0, 240));
+      return response;
+    };
+
+    const greeting = await reply();
+    if (greeting.code !== 220) throw new Error("SMTP " + greeting.code + ": " + greeting.message.slice(0, 240));
+    await command("EHLO maarif-mun.local", [250]);
+    await command("AUTH LOGIN", [334]);
+    await command(base64Utf8(username), [334]);
+    await command(base64Utf8(password.replace(/\s+/g, "")), [235]);
+    await command("MAIL FROM:<" + fromEmail + ">", [250]);
+    for (const recipient of recipients) await command("RCPT TO:<" + recipient + ">", [250, 251]);
+    await command("DATA", [354]);
+
+    const boundary = "mmun_" + crypto.randomUUID().replace(/-/g, "");
+    const from = encodedHeader(settings.fromName || "MAARIF MUN") + " <" + fromEmail + ">";
+    const headers = [
+      "From: " + from,
+      "To: " + recipients.join(", "),
+      ...(msg.replyTo && EMAIL_RE.test(msg.replyTo) ? ["Reply-To: " + safeHeader(msg.replyTo)] : []),
+      "Subject: " + encodedHeader(msg.subject),
+      "Date: " + new Date().toUTCString(),
+      "Message-ID: <" + crypto.randomUUID() + "@" + host + ">",
+      "MIME-Version: 1.0",
+      "Content-Type: multipart/alternative; boundary=\"" + boundary + "\"",
+    ];
+    const plain = wrapBase64(base64Utf8(msg.text));
+    const html = wrapBase64(base64Utf8(emailHtml(msg.text, msg.heading)));
+    const body = [
+      ...headers, "",
+      "--" + boundary, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", plain,
+      "--" + boundary, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", html,
+      "--" + boundary + "--", "",
+    ].join("\r\n").replace(/(^|\r\n)\./g, "$1..");
+    await writer.write(new TextEncoder().encode(body + "\r\n.\r\n"));
+    const sent = await reply();
+    if (sent.code !== 250) throw new Error("SMTP " + sent.code + ": " + sent.message.slice(0, 240));
+    try { await command("QUIT", [221]); } catch { /* message has already been accepted */ }
+    return { ok: true, id: crypto.randomUUID() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    try { await reader?.cancel(); } catch { /* ignore close errors */ }
+    try { await writer?.close(); } catch { /* ignore close errors */ }
+    try { conn?.close(); } catch { /* ignore close errors */ }
+  }
+}
+
+export async function sendEmail(
+  cfg: { settings: PrivateSettings; apiKey: string; smtpPassword?: string },
+  msg: { to: string[]; subject: string; text: string; heading: string; replyTo?: string },
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const { settings, apiKey, smtpPassword } = cfg;
   const to = msg.to.filter((x) => EMAIL_RE.test(x));
   if (!to.length) return { ok: false, error: "No recipients" };
+  if (smtpPassword && settings.smtpUsername)
+    return await sendSmtpEmail(settings, smtpPassword, { ...msg, to });
+  if (!apiKey) return { ok: false, error: "Gmail SMTP is not configured and no Resend fallback key is set." };
+  if (!settings.fromEmail) return { ok: false, error: "Sender address not set" };
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: `${settings.fromName || "MAARIF MUN"} <${settings.fromEmail}>`,
+        from: (settings.fromName || "MAARIF MUN") + " <" + settings.fromEmail + ">",
         to,
         subject: msg.subject,
         text: msg.text,
@@ -88,7 +209,7 @@ export async function sendEmail(
       }),
     });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: (j as { message?: string }).message ?? `Resend error ${res.status}` };
+    if (!res.ok) return { ok: false, error: (j as { message?: string }).message ?? "Resend error " + res.status };
     return { ok: true, id: (j as { id?: string }).id };
   } catch (e) {
     return { ok: false, error: String(e) };

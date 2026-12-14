@@ -25,7 +25,17 @@ export default function Payments() {
     await reload();
   };
 
-  const feeKeys = [...content.categories.map((c) => ({ id: c.id, label: `${c.name} (${c.range})` })), { id: "Delegation", label: "Delegation (per delegate)" }];
+  const pricing = draft.pricing;
+  const rateFor = (id: string, type: "school" | "private") => pricing.rates[id]?.[type] ?? draft.fees[id] ?? 0;
+  const setRate = (id: string, type: "school" | "private", value: number) => set("pricing", {
+    ...pricing, rates: { ...pricing.rates, [id]: { ...pricing.rates[id], [type]: value } },
+  });
+  const early = pricing.earlyBird;
+  const localDateTime = (value: string) => {
+    if (!value) return "";
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  };
 
   return (
     <>
@@ -41,14 +51,37 @@ export default function Payments() {
             <Field label="Currency"><Input value={draft.currency} maxLength={5} onChange={(e) => set("currency", e.target.value.toUpperCase())} /></Field>
           </div>
           <div>
-            <p className="mb-2 text-[13px] font-semibold">Fees</p>
-            <div className="space-y-2">
-              {feeKeys.map((k) => (
-                <div key={k.id} className="grid grid-cols-[minmax(0,1fr)_140px] items-center gap-3">
-                  <span className="text-sm text-slate">{k.label}</span>
-                  <Input type="number" min={0} value={draft.fees[k.id] ?? 0} onChange={(e) => set("fees", { ...draft.fees, [k.id]: Number(e.target.value) })} aria-label={`${k.label} fee`} />
+            <p className="mb-2 text-[13px] font-semibold">Delegate rates</p>
+            <p className="mb-3 text-xs text-mute">Set separate base fees for school and private delegates. Existing category fees are used as the fallback until a separate rate is saved.</p>
+            <div className="space-y-3">
+              {content.categories.map((category) => (
+                <div key={category.id} className="rounded-xl border border-line p-3">
+                  <p className="mb-3 text-sm font-semibold">{category.name} <span className="font-normal text-mute">({category.range})</span></p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="School delegate fee"><Input type="number" min={0} value={rateFor(category.id, "school")} onChange={(e) => setRate(category.id, "school", Math.max(0, Number(e.target.value)))} /></Field>
+                    <Field label="Private delegate fee"><Input type="number" min={0} value={rateFor(category.id, "private")} onChange={(e) => setRate(category.id, "private", Math.max(0, Number(e.target.value)))} /></Field>
+                  </div>
                 </div>
               ))}
+            </div>
+          </div>
+          <div className="rounded-xl border border-line p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div><p className="text-sm font-semibold">Early-bird discount</p><p className="text-xs text-mute">Automatically applied to registrations submitted before the deadline.</p></div>
+              <Toggle checked={early.enabled} onChange={(v) => set("pricing", { ...pricing, earlyBird: { ...early, enabled: v } })} label="Enable early-bird discount" />
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Field label="Discount type">
+                <select className="field" value={early.discountType} onChange={(e) => set("pricing", { ...pricing, earlyBird: { ...early, discountType: e.target.value as "percent" | "fixed" } })}>
+                  <option value="percent">Percentage</option><option value="fixed">Fixed amount</option>
+                </select>
+              </Field>
+              <Field label={early.discountType === "percent" ? "Discount (%)" : `Discount (${draft.currency})`}>
+                <Input type="number" min={0} max={early.discountType === "percent" ? 100 : undefined} value={early.discountValue} onChange={(e) => set("pricing", { ...pricing, earlyBird: { ...early, discountValue: Math.max(0, Number(e.target.value)) } })} />
+              </Field>
+              <Field label="Deadline" hint="Uses the dashboard operator's local timezone.">
+                <Input type="datetime-local" value={localDateTime(early.cutoffAt)} onChange={(e) => set("pricing", { ...pricing, earlyBird: { ...early, cutoffAt: e.target.value ? new Date(e.target.value).toISOString() : "" } })} />
+              </Field>
             </div>
           </div>
           <Field label="Instructions"><Textarea rows={4} value={draft.instructions} onChange={(e) => set("instructions", e.target.value)} /></Field>

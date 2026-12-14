@@ -8,8 +8,8 @@ import { callFn } from "@/lib/supabase";
 import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
 import { Logo, SectionHead, waLink, WhatsAppIcon } from "./ui";
 
-type Form = { name: string; email: string; whatsapp: string; institution: string; category: string; age: string; committee: string; seat: string; experience: string };
-const EMPTY: Form = { name: "", email: "", whatsapp: "", institution: "", category: "", age: "", committee: "", seat: "", experience: "" };
+type Form = { name: string; email: string; whatsapp: string; institution: string; category: string; regType: string; age: string; committee: string; seat: string; experience: string };
+const EMPTY: Form = { name: "", email: "", whatsapp: "", institution: "", category: "", regType: "", age: "", committee: "", seat: "", experience: "" };
 type Errors = Partial<Record<keyof Form, string>>;
 
 /** Committees a category may request: its own committees plus the Open Category ones. */
@@ -23,6 +23,7 @@ function validate(f: Form): Errors {
   if (d.length < 10 || d.length > 15) e.whatsapp = "Please enter a WhatsApp number with country code, e.g. +92 3XX XXXXXXX.";
   if (f.institution.trim().length < 2) e.institution = "Please enter your school, college or university.";
   if (!f.category) e.category = "Please select a category.";
+  if (!["School Delegate", "Private Delegate"].includes(f.regType)) e.regType = "Please select a registration type.";
   if (!/^[1-9]\d{0,2}$/.test(f.age) || Number(f.age) > 120) e.age = "Enter your age in whole years (1–120).";
   if (!f.committee) e.committee = "Please select a committee.";
   if (!f.seat) e.seat = "Please select a country or portfolio.";
@@ -88,7 +89,7 @@ export default function Registration() {
     const r = await callFn<{ ref: string; token: string }>("register", {
       // The previous register function only persists known fields. Preserve age during rollout.
       ...f, age: Number(f.age), experience: `[MMUN-age=${f.age}]\n${f.experience}`,
-      regType: "Individual Delegate", fullName: f.name, botcheck: bot,
+      regType: f.regType, fullName: f.name, botcheck: bot,
     });
     if (r.ok) {
       try { localStorage.setItem("mmun-last-registration", JSON.stringify({ ref: r.ref, token: r.token })); } catch { /* private mode */ }
@@ -105,7 +106,17 @@ export default function Registration() {
 
   const pass = f;
   const passCommittee = committees.find((c) => c.id === pass.committee);
-  const fee = settings.fees[f.category];
+  const rateType = f.regType === "Private Delegate" ? "private" : "school";
+  const baseFee = f.category ? (settings.pricing.rates[f.category]?.[rateType] ?? settings.fees[f.category]) : undefined;
+  const earlyBird = settings.pricing.earlyBird;
+  const cutoff = earlyBird.cutoffAt ? Date.parse(earlyBird.cutoffAt) : Number.NaN;
+  const earlyBirdActive = earlyBird.enabled && Number.isFinite(cutoff) && Date.now() <= cutoff;
+  const discount = earlyBirdActive && typeof baseFee === "number"
+    ? earlyBird.discountType === "fixed"
+      ? Math.max(0, earlyBird.discountValue)
+      : Math.max(0, baseFee * Math.min(100, earlyBird.discountValue) / 100)
+    : 0;
+  const fee = typeof baseFee === "number" ? Math.max(0, Math.round((baseFee - discount) * 100) / 100) : undefined;
   if (!sections.register) return null;
 
   return (
@@ -144,8 +155,14 @@ export default function Registration() {
                     <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email")}</label>
                   <label><span className="text-sm font-medium">WhatsApp number</span>
                     <input {...a11y("whatsapp")} className="field mt-1.5" type="tel" inputMode="tel" autoComplete="tel" placeholder="+92 3XX XXXXXXX" value={f.whatsapp} onChange={(e) => update({ whatsapp: e.target.value })} />{err("whatsapp")}</label>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">Registration type</span>
+                    <select {...a11y("regType")} className="field mt-1.5" value={f.regType} onChange={(e) => update({ regType: e.target.value })}>
+                      <option value="">Select a registration type</option>
+                      <option value="School Delegate">School delegate</option>
+                      <option value="Private Delegate">Private / independent delegate</option>
+                    </select>{err("regType")}</label>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">School, college or university</span>
-                    <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
+                    <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" placeholder={f.regType === "Private Delegate" ? "Enter Independent if unaffiliated" : ""} value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
                 </fieldset>
 
                 <fieldset className="mt-10 grid gap-5 sm:grid-cols-2">
@@ -179,7 +196,7 @@ export default function Registration() {
                 {status.k === "error" && <p role="alert" className="mt-8 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">{status.msg}</p>}
 
                 <div className="mt-10 flex flex-col gap-4 border-t border-line pt-8 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="max-w-sm text-sm leading-relaxed text-mute">{fee ? <>Registration fee: <span className="font-semibold text-ink">{settings.currency} {fee.toLocaleString("en-US")}</span>. </> : null}Next you&apos;ll see the payment page. Your seat is held for {settings.holdHours} hours.</p>
+                  <p className="max-w-sm text-sm leading-relaxed text-mute">{fee !== undefined ? <>Registration fee: {discount > 0 && <span className="mr-1 text-mute line-through">{settings.currency} {baseFee?.toLocaleString("en-US")}</span>}<span className="font-semibold text-ink">{settings.currency} {fee.toLocaleString("en-US")}</span>{discount > 0 && <span className="ml-1 text-teal-d">(early-bird discount applied)</span>}. </> : null}Next you&apos;ll see the payment page. Your seat is held for {settings.holdHours} hours.</p>
                   <button type="submit" disabled={status.k === "sending"} className="btn btn-teal min-w-52 disabled:opacity-70">
                     {status.k === "sending" && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />}
                     {status.k === "sending" ? "Submitting…" : "Continue to payment"}
