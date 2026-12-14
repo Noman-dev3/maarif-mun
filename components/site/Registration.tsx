@@ -158,9 +158,10 @@ export default function Registration() {
                   <label className="sm:col-span-2"><span className="text-sm font-medium">Registration type</span>
                     <select {...a11y("regType")} className="field mt-1.5" value={f.regType} onChange={(e) => update({ regType: e.target.value })}>
                       <option value="">Select a registration type</option>
-                      <option value="School Delegate">School delegate</option>
+                      <option value="School Delegate">Maarif school delegate</option>
                       <option value="Private Delegate">Private / independent delegate</option>
-                    </select>{err("regType")}</label>
+                    </select>{err("regType")}
+                    {f.regType === "School Delegate" && <span className="mt-1.5 block text-sm text-mute">This option is only for delegates representing a Maarif school. Delegates from other schools should select Private / independent delegate.</span>}</label>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">School, college or university</span>
                     <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" placeholder={f.regType === "Private Delegate" ? "Enter Independent if unaffiliated" : ""} value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
                 </fieldset>
