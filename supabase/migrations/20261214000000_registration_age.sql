@@ -10,3 +10,9 @@ set data = jsonb_set(data, '{faqs}', (
   from jsonb_array_elements(data->'faqs') with ordinality as faq(item, ord)
 ))
 where id = 'main' and data->'faqs' @> '[{"a":"Yes. Choose “Delegation” as the registration type, or request the liaison pack on WhatsApp and submit a roster for the whole delegation."}]'::jsonb;
+
+-- Re-run after switching the function to pick up submissions made during deployment.
+update public.registrations
+set age = substring(experience from '^\[MMUN-age=([0-9]{1,3})\]')::smallint,
+    experience = nullif(btrim(regexp_replace(experience, '^\[MMUN-age=[0-9]{1,3}\]', ''), E'\n '), '')
+where age is null and experience ~ '^\[MMUN-age=([1-9][0-9]?|1[01][0-9]|120)\](\n|$)';

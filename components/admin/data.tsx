@@ -56,7 +56,15 @@ export function DataProvider({ me, children }: { me: Ctx["me"]; children: React.
       db.from("public_settings").select("data").eq("id", "main").maybeSingle(),
       rank[me.role] >= 2 ? db.from("private_settings").select("data").eq("id", "main").maybeSingle() : Promise.resolve({ data: null }),
     ]);
-    if (r.data) setRegs(r.data as Registration[]);
+    // During rollout, older databases lack the age column and store age with experience.
+    const rows = r.error?.code === "42703"
+      ? (await db.from("registrations").select(REG_COLS.replace(", age,", ",")).order("created_at", { ascending: false }).limit(5000)).data
+      : r.data;
+    if (rows) setRegs((rows as unknown as Registration[]).map((row) => {
+      const match = !row.age && row.experience?.match(/^\[MMUN-age=(\d{1,3})\](?:\n|$)/);
+      if (!match || Number(match[1]) < 1 || Number(match[1]) > 120) return row;
+      return { ...row, age: Number(match[1]), experience: row.experience!.slice(match[0].length) || null };
+    }));
     if (m.data) setMessages(m.data as Message[]);
     if (o.data) setOverrides(o.data as Override[]);
     if (a.data) setAdmins(a.data as Admin[]);

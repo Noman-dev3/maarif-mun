@@ -26,6 +26,11 @@ Deno.serve(async (req) => {
   if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120)
     return fail("Enter your age in whole years (1–120).");
 
+  // Remove the compatibility prefix when the dedicated age column is available.
+  const prefixAge = `[MMUN-age=${age}]`;
+  if (f.experience === prefixAge || f.experience.startsWith(prefixAge + "\n"))
+    f.experience = f.experience.slice(prefixAge.length).trim();
+
   const db = service();
   const [{ data: content }, { data: pub }] = await Promise.all([
     db.from("site_content").select("data").eq("id", "main").single(),

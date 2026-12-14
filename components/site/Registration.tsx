@@ -85,7 +85,11 @@ export default function Registration() {
     if (Object.keys(v).length) { requestAnimationFrame(() => summary.current?.focus()); return; }
     if (bot) return;
     setStatus({ k: "sending" });
-    const r = await callFn<{ ref: string; token: string }>("register", { ...f, age: Number(f.age), regType: "Individual Delegate", fullName: f.name, botcheck: bot });
+    const r = await callFn<{ ref: string; token: string }>("register", {
+      // The previous register function only persists known fields. Preserve age during rollout.
+      ...f, age: Number(f.age), experience: `[MMUN-age=${f.age}]\n${f.experience}`,
+      regType: "Individual Delegate", fullName: f.name, botcheck: bot,
+    });
     if (r.ok) {
       try { localStorage.setItem("mmun-last-registration", JSON.stringify({ ref: r.ref, token: r.token })); } catch { /* private mode */ }
       router.push(`/pay/?ref=${encodeURIComponent(r.ref)}&t=${r.token}`);
@@ -168,7 +172,7 @@ export default function Registration() {
                 <fieldset className="mt-10">
                   <legend className="mb-5 text-lg font-semibold tracking-tight">Experience <span className="text-sm font-normal text-mute">(optional)</span></legend>
                   <label className="block"><span className="text-sm font-medium">Past MUN experience</span>
-                    <textarea className="field mt-1.5 min-h-28 resize-y" placeholder="Previous conferences, committees or awards." value={f.experience} onChange={(e) => update({ experience: e.target.value })} /></label>
+                    <textarea maxLength={1984} className="field mt-1.5 min-h-28 resize-y" placeholder="Previous conferences, committees or awards." value={f.experience} onChange={(e) => update({ experience: e.target.value })} /></label>
                 </fieldset>
 
                 <input type="text" name="botcheck" value={bot} onChange={(e) => setBot(e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
