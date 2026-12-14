@@ -107,7 +107,7 @@ export default function Registration() {
   const pass = f;
   const passCommittee = committees.find((c) => c.id === pass.committee);
   const rateType = f.regType === "Private Delegate" ? "private" : "school";
-  const baseFee = f.category ? (settings.pricing.rates[f.category]?.[rateType] ?? settings.fees[f.category]) : undefined;
+  const baseFee = f.category && f.regType ? (settings.pricing.rates[f.category]?.[rateType] ?? settings.fees[f.category]) : undefined;
   const earlyBird = settings.pricing.earlyBird;
   const cutoff = earlyBird.cutoffAt ? Date.parse(earlyBird.cutoffAt) : Number.NaN;
   const earlyBirdActive = earlyBird.enabled && Number.isFinite(cutoff) && Date.now() <= cutoff;
