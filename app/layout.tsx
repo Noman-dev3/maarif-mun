@@ -1,3 +1,4 @@
+import Performance from "@/components/site/Performance";
 import type { Metadata, Viewport } from "next";
 import "@fontsource/libre-caslon-display/400.css";
 import "@fontsource/libre-caslon-text/400.css";
@@ -24,7 +25,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="antialiased">
-      <body>{children}</body>
+      <body>{children}<Performance /></body>
     </html>
   );
 }

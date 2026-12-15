@@ -16,7 +16,7 @@ export type PublicSettings = {
   qrUrl: string; accounts: PaymentAccount[]; instructions: string; turnstileSiteKey?: string;
 };
 export const defaultSettings: PublicSettings = {
-  registrationOpen: true, holdHours: 48, currency: "PKR", fees: {}, observerFee: 0, observerFees: { maarif: 0, nonMaarif: 0 },
+  registrationOpen: false, holdHours: 48, currency: "PKR", fees: {}, observerFee: 0, observerFees: { maarif: 0, nonMaarif: 0 },
   pricing: { rates: {}, earlyBird: { enabled: false, discountType: "percent", discountValue: 0, cutoffAt: "" } },
   qrUrl: "", accounts: [], instructions: "",
 };

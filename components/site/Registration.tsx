@@ -160,8 +160,13 @@ export default function Registration() {
           <div className="rounded-3xl border border-line p-6 md:p-10">
             {!settings.registrationOpen ? (
               <div className="py-10 text-center">
-                <p className="text-2xl font-semibold tracking-tight">Registration is closed</p>
-                <p className="mt-2 text-slate">Please contact the Secretariat for late registrations.</p>
+                <p className="text-2xl font-semibold tracking-tight">Online registration is currently closed</p>
+                <p className="mt-2 text-slate">For delegate or observer enquiries, please contact the Secretariat.</p>
+                {secretariat[0]?.wa && (
+                  <a className="btn btn-teal mt-5" href={waLink(secretariat[0].wa, "Assalam o Alaikum. I would like to enquire about delegate or observer registration for MAARIF MUN.")} target="_blank" rel="noopener noreferrer">
+                    <WhatsAppIcon /> Ask about registration
+                  </a>
+                )}
               </div>
             ) : (
               <form noValidate onSubmit={submit}>

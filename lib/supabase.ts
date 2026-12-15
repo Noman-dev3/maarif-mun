@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /** Public project URL and publishable key — safe in the browser; all access is governed by row-level security. */
-export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://gabxqzzsydmxbootcnzj.supabase.co";
-export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_z9aaDOQQTeFdPsh_RY7NEg_OcdE_ArR";
+export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://yxrlnxbnhhznkrzdghue.supabase.co";
+export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_7cp2ZNdPZktgMkb-EeS2eg_DMTp9ZNi";
 
 let client: SupabaseClient | null = null;
 export function supabase() {
@@ -32,4 +32,4 @@ export async function callFn<T = Record<string, unknown>>(name: string, body: un
   }
 }
 
-export const publicFile = (path: string) => (path.startsWith("http") ? path : `${SUPABASE_URL}/storage/v1/object/public/site/${path}`);
+export const publicFile = (path: string) => ((path.startsWith("https://") || path.startsWith("data:image/jpeg;base64,")) ? path : `${SUPABASE_URL}/storage/v1/object/public/site/${path}`);
