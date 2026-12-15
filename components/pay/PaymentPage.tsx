@@ -17,7 +17,7 @@ const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString("en-GB", { da
 function useParams() {
   return useSyncExternalStore(
     () => () => {},
-    () => window.location.search,
+    () => window.location.search || window.location.hash.slice(1),
     () => "",
   );
 }
@@ -54,7 +54,6 @@ export default function PaymentPage() {
   }, [ref, token]);
 
   useEffect(() => {
-    if (!search) return;
     if (!ref || !token) { requestAnimationFrame(() => setErr("This payment link is incomplete. Use the link from your registration email.")); return; }
     const id = requestAnimationFrame(() => { void load(); });
     return () => cancelAnimationFrame(id);
@@ -82,7 +81,8 @@ export default function PaymentPage() {
   };
 
   const sg = secretariat[0];
-  const amount = reg?.amount ? `${reg.currency ?? settings.currency} ${Number(reg.amount).toLocaleString("en-US")}` : null;
+  const observer = reg?.committee === "Observer";
+  const amount = reg && reg.amount != null ? `${reg.currency ?? settings.currency} ${Number(reg.amount).toLocaleString("en-US")}` : null;
 
   return (
     <main className="min-h-svh bg-mist">
@@ -118,15 +118,15 @@ export default function PaymentPage() {
 
             {reg.status === "paid" ? (
               <div className="mx-auto max-w-xl overflow-hidden rounded-3xl bg-navy text-white">
-                <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · Delegate pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
+                <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · {observer ? "Observer" : "Delegate"} pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
                 <div className="p-6"><p className="text-3xl font-semibold tracking-tight">{reg.name}</p><p className="mt-1 text-white/70">{reg.institution}</p>
-                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[["Committee", reg.committee], ["Seat", reg.seat], ["Category", reg.category.replace(" Category", "")], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
-                <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your seat is confirmed. A confirmation email has been sent. See you on {conference.dates}.</p>
+                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Category", reg.category.replace(" Category", "")], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
+                <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your registration is confirmed. A confirmation email has been sent. See you on {conference.dates}.</p>
               </div>
             ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (
               <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
-                <p className="text-2xl font-semibold tracking-tight">{reg.status === "expired" ? "Your seat hold has expired" : "This registration is closed"}</p>
-                <p className="mt-2 text-slate">{reg.status === "expired" ? `The hold on ${reg.seat} (${reg.committee}) ended before payment was received. Register again if the seat is still open, or contact the Secretariat.` : "Please contact the Secretariat about this registration."}</p>
+                <p className="text-2xl font-semibold tracking-tight">{reg.status === "expired" ? "Your payment window has expired" : "This registration is closed"}</p>
+                <p className="mt-2 text-slate">{reg.status === "expired" ? observer ? "Please register again or contact the Secretariat." : `The hold on ${reg.seat} (${reg.committee}) ended before payment was received. Register again if the seat is still open, or contact the Secretariat.` : "Please contact the Secretariat about this registration."}</p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <a className="btn btn-line" href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/#register`}>Register again</a>
                   {sg && <a className="btn btn-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN registration ${reg.ref}.`)} target="_blank" rel="noopener noreferrer"><WhatsAppIcon /> Contact</a>}
@@ -174,7 +174,7 @@ export default function PaymentPage() {
                       <div role="status">
                         <span className="inline-flex rounded-full bg-gold-l px-3 py-1 text-sm font-semibold text-[#8a6418]">Under verification</span>
                         <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">Receipt received</h2>
-                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. The Secretariat will verify your payment and email your confirmation. Your seat stays held meanwhile.</p>
+                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. The Secretariat will verify your payment and email your confirmation. Your registration is on hold meanwhile.</p>
                         <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setReg({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
                       </div>
                     ) : (
@@ -199,7 +199,7 @@ export default function PaymentPage() {
                   <section className="rounded-3xl bg-white p-6">
                     <p className="text-sm text-mute">Your registration</p>
                     <p className="mt-1 text-lg font-semibold">{reg.name}</p>
-                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[["Committee", reg.committee], ["Seat", reg.seat], ["Category", reg.category.replace(" Category", "")], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Category", reg.category.replace(" Category", "")], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
                     <p className="mt-4 border-t border-line pt-4 text-sm text-slate">Bookmark this page — the same link is in your email. Questions? {sg && <a className="font-semibold text-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN payment ${reg.ref}.`)} target="_blank" rel="noopener noreferrer">Message {sg.name}</a>}</p>
                   </section>
                 </aside>

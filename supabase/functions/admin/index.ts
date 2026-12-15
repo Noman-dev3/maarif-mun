@@ -2,8 +2,8 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service } from "../_shared/core.ts";
 
-const NEED: Record<string, "viewer" | "admin" | "owner"> = {
-  verify: "admin", reject: "admin", resend: "admin", "test-email": "admin", reopen: "admin",
+const NEED: Record<string, "admin" | "owner"> = {
+  verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
   "create-admin": "owner", "set-role": "owner", "remove-admin": "owner",
 };
 
@@ -15,12 +15,14 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: auth } }, auth: { persistSession: false },
   });
   const b = await req.json().catch(() => ({}));
+  if (!b || typeof b !== "object") return fail("Invalid request.");
   const action = String(b.action ?? "");
   const need = NEED[action];
-  if (!need) return fail("Unknown action");
+  if (!Object.hasOwn(NEED, action) || !need) return fail("Unknown action");
   const { data: allowed } = await user.rpc("is_admin", { min_role: need });
   if (!allowed) return fail(need === "owner" ? "Only the owner can do this." : "Not authorised.", 403);
-  const { data: me } = await user.auth.getUser();
+  const { data: me, error: authError } = await user.auth.getUser();
+  if (authError || !me.user) return fail("Please sign in again.", 401);
   const db = service();
 
   const loadReg = async () => {
@@ -72,7 +74,8 @@ Deno.serve(async (req) => {
     case "create-admin": {
       const email = String(b.email ?? "").trim().toLowerCase();
       const password = String(b.password ?? "");
-      const role = ["owner", "admin", "viewer"].includes(b.role) ? b.role : "admin";
+      const role = b.role;
+      if (!["owner", "admin"].includes(role)) return fail("Invalid role");
       if (!EMAIL_RE.test(email)) return fail("Enter a valid email");
       if (password.length < 12 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return fail("Password must be 12+ characters with letters and numbers.");
       const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name: b.name ?? "" } });
@@ -84,7 +87,7 @@ Deno.serve(async (req) => {
     }
     case "set-role": {
       const role = String(b.role ?? "");
-      if (!["owner", "admin", "viewer"].includes(role)) return fail("Invalid role");
+      if (!["owner", "admin"].includes(role)) return fail("Invalid role");
       if (b.user_id === me.user?.id) return fail("You cannot change your own role.");
       const { error } = await db.from("admins").update({ role }).eq("user_id", String(b.user_id));
       if (error) return fail(error.message);
@@ -95,7 +98,8 @@ Deno.serve(async (req) => {
       if (b.user_id === me.user?.id) return fail("You cannot remove yourself.");
       const { data: target } = await db.from("admins").select("email").eq("user_id", String(b.user_id)).maybeSingle();
       if (!target) return fail("Admin not found", 404);
-      await db.auth.admin.deleteUser(String(b.user_id));
+      const { error } = await db.auth.admin.deleteUser(String(b.user_id));
+      if (error) return fail("Could not remove this account.", 409);
       await db.from("audit_log").insert({ actor: me.user?.id, actor_email: me.user?.email, action: "admin.removed", entity: "admin", entity_id: target.email });
       return json({ ok: true });
     }

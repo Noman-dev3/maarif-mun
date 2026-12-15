@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase, callFn } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { Knot, Logo } from "@/components/site/ui";
 import { Btn, Icon, Input } from "./ui";
 
@@ -44,36 +44,6 @@ function PasswordInput(p: React.InputHTMLAttributes<HTMLInputElement>) {
 const mfaErr = (e: { code?: string; message: string }, fallback: string) =>
   e.code === "mfa_ip_address_mismatch" || /ip address/i.test(e.message) ? "Your network changed mid-check (common on mobile data or VPN). Please enter the newest code again." : fallback;
 const strong = (p: string) => p.length >= 12 && /[A-Za-z]/.test(p) && /\d/.test(p);
-
-export function Setup({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ name: "", email: "", password: "", confirm: "" });
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!strong(f.password)) return setErr("Use at least 12 characters with letters and numbers.");
-    if (f.password !== f.confirm) return setErr("The passwords don't match.");
-    setBusy(true); setErr("");
-    const r = await callFn("setup-owner", { name: f.name, email: f.email, password: f.password });
-    if (!r.ok) { setBusy(false); return setErr(r.error); }
-    const { error } = await supabase().auth.signInWithPassword({ email: f.email, password: f.password });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    onDone();
-  };
-  return (
-    <AuthShell title="Create the owner account" sub="First-time setup. This account will manage the Secretariat team, email settings and API keys. Setup closes permanently once it's done.">
-      <form onSubmit={submit} className="space-y-4">
-        <Input className="h-11" placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" />
-        <Input className="h-11" type="email" placeholder="Email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" />
-        <PasswordInput placeholder="Password (12+ characters)" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" />
-        <PasswordInput placeholder="Confirm password" required value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} autoComplete="new-password" />
-        <Err msg={err} />
-        <Btn type="submit" variant="dark" className="h-11 w-full" disabled={busy}>{busy ? "Creating…" : "Create account"}</Btn>
-      </form>
-    </AuthShell>
-  );
-}
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");

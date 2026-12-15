@@ -8,7 +8,7 @@ export const CORS = {
 };
 
 export const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" } });
 
 export const fail = (message: string, status = 400, code?: string) => json({ ok: false, error: message, code }, status);
 
@@ -90,10 +90,9 @@ async function sendSmtpEmail(
   const port = Number(settings.smtpPort ?? 465);
   const username = safeHeader(settings.smtpUsername || "");
   const fromEmail = safeHeader(settings.fromEmail || username);
-  if (!host || /[^a-zA-Z0-9.:-]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535)
-    return { ok: false, error: "Invalid SMTP host or port." };
-  if (port === 25 || port === 587)
-    return { ok: false, error: "Supabase Edge Functions block outbound SMTP ports 25 and 587. Use implicit TLS on port 465." };
+  // Only the configured Gmail transport may receive the stored Gmail password.
+  if (host !== "smtp.gmail.com" || port !== 465)
+    return { ok: false, error: "Gmail requires smtp.gmail.com on port 465." };
   if (!EMAIL_RE.test(username) || !EMAIL_RE.test(fromEmail))
     return { ok: false, error: "Enter a valid SMTP username and sender email address." };
   const recipients = msg.to.filter((x) => EMAIL_RE.test(x));
@@ -234,7 +233,12 @@ export function regVars(r: Reg, extra: Record<string, string> = {}) {
 /** Sends a templated email to the delegate and records it on the registration. */
 export async function sendTemplate(db: SupabaseClient, r: Reg, template: string, extra: Record<string, string> = {}) {
   const cfg = await loadEmailConfig(db);
-  const t = cfg.settings.templates?.[template];
+  const observerTemplates: Record<string, { subject: string; body: string }> = {
+    received: { subject: "MAARIF MUN observer registration", body: "Dear {{name}},\n\nYour observer reference is {{ref}}. Please pay {{amount}} by {{holdUntil}} and upload your receipt using this private link.\n{{paymentLink}}\n\nObserver passes do not include a committee seat." },
+    confirmed: { subject: "MAARIF MUN observer pass confirmed", body: "Dear {{name}},\n\nYour observer pass is confirmed. Please keep your reference {{ref}} for check-in." },
+    rejected: { subject: "MAARIF MUN observer payment", body: "Dear {{name}},\n\nWe could not verify payment for observer registration {{ref}}. {{reason}} Please contact the Secretariat." },
+  };
+  const t = r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
   if (!t) return { ok: false, error: `Template "${template}" missing` };
   const vars = regVars(r, extra);
   const res = await sendEmail(cfg, {

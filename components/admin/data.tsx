@@ -55,17 +55,9 @@ export function DataProvider({ me, children }: { me: Ctx["me"]; children: React.
       db.from("admins").select("*").order("created_at"),
       db.from("site_content").select("data").eq("id", "main").maybeSingle(),
       db.from("public_settings").select("data").eq("id", "main").maybeSingle(),
-      rank[me.role] >= 2 ? db.from("private_settings").select("data").eq("id", "main").maybeSingle() : Promise.resolve({ data: null }),
+      me.role === "owner" ? db.from("private_settings").select("data").eq("id", "main").maybeSingle() : Promise.resolve({ data: null }),
     ]);
-    // During rollout, older databases lack the age column and store age with experience.
-    const rows = r.error?.code === "42703"
-      ? (await db.from("registrations").select(REG_COLS.replace(", age,", ",")).order("created_at", { ascending: false }).limit(5000)).data
-      : r.data;
-    if (rows) setRegs((rows as unknown as Registration[]).map((row) => {
-      const match = !row.age && row.experience?.match(/^\[MMUN-age=(\d{1,3})\](?:\n|$)/);
-      if (!match || Number(match[1]) < 1 || Number(match[1]) > 120) return row;
-      return { ...row, age: Number(match[1]), experience: row.experience!.slice(match[0].length) || null };
-    }));
+    setRegs((r.data ?? []) as Registration[]);
     if (m.data) setMessages(m.data as Message[]);
     if (o.data) setOverrides(o.data as Override[]);
     if (a.data) setAdmins(a.data as Admin[]);
@@ -97,17 +89,18 @@ export function DataProvider({ me, children }: { me: Ctx["me"]; children: React.
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;
 }
 
-/** Seat status as the public sees it: overrides win, then live registrations. */
+/** Seat status as the public sees it: live registrations take priority. */
 export function useSeatMap() {
   const { regs, overrides, effectiveStatus } = useData();
   return useMemo(() => {
     const m = new Map<string, { status: "available" | "pending" | "taken"; reg?: Registration; override?: Override }>();
     for (const r of regs) {
+      if (r.committee === "Observer") continue;
       const st = effectiveStatus(r);
       if (st === "paid") m.set(`${r.committee}:${r.seat}`, { status: "taken", reg: r });
       else if (st === "pending_payment" || st === "proof_submitted") m.set(`${r.committee}:${r.seat}`, { status: "pending", reg: r });
     }
-    for (const o of overrides) m.set(`${o.committee}:${o.seat}`, { ...(m.get(`${o.committee}:${o.seat}`) ?? {}), status: o.status, override: o });
+    for (const o of overrides) m.set(`${o.committee}:${o.seat}`, { status: o.status, ...(m.get(`${o.committee}:${o.seat}`) ?? {}), override: o });
     return m;
   }, [regs, overrides, effectiveStatus]);
 }

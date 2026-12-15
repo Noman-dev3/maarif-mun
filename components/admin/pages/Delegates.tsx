@@ -7,7 +7,10 @@ import { useData, type Registration } from "../data";
 import { go } from "../nav";
 import { Badge, Btn, Card, Drawer, Empty, fmtDate, Icon, Input, Modal, money, PageHead, Select, STATUS, Textarea, useToast } from "../ui";
 
-const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+const csvCell = (v: unknown) => {
+  const value = String(v ?? "").replace(/"/g, '""');
+  return `"${/^\s*[=+@-]/.test(value) ? "'" : ""}${value}"`;
+};
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
   const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Category", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
@@ -39,19 +42,19 @@ export default function Delegates({ param }: { param?: string }) {
     const t = q.trim().toLowerCase();
     const list = regs.filter((r) =>
       (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee) && (!category || r.category === category) &&
-      (!t || [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat].some((v) => v.toLowerCase().includes(t))));
+      (!t || [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee].some((v) => v.toLowerCase().includes(t))));
     return [...list].sort((a, b) => sort === "name" ? a.full_name.localeCompare(b.full_name) : sort === "old" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
   }, [regs, q, status, committee, category, sort, effectiveStatus]);
 
   return (
     <>
-      <PageHead title="Delegates" sub={`${regs.length} registrations · ${regs.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
+      <PageHead title="Delegates & observers" sub={`${regs.length} registrations · ${regs.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
         actions={<Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
           <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, email, reference, school…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
-          <Select value={committee} onChange={(e) => setCommittee(e.target.value)} aria-label="Committee"><option value="">All committees</option>{content.committees.map((c) => <option key={c.id}>{c.id}</option>)}</Select>
+          <Select value={committee} onChange={(e) => setCommittee(e.target.value)} aria-label="Committee"><option value="">All committees</option><option value="Observer">Observers</option>{content.committees.map((c) => <option key={c.id}>{c.id}</option>)}</Select>
           <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="">All categories</option>{content.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option></Select>
         </div>

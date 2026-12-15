@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoute } from "./nav";
 import { supabase } from "@/lib/supabase";
 import { Logo } from "@/components/site/ui";
-import { AuthShell, Login, MfaEnroll, MfaVerify, NewPassword, Setup } from "./Auth";
+import { AuthShell, Login, MfaEnroll, MfaVerify, NewPassword } from "./Auth";
 import { DataProvider, useData, type Admin } from "./data";
 import { Icon, ToastProvider } from "./ui";
 import Overview from "./pages/Overview";
@@ -18,7 +18,7 @@ import Activity from "./pages/Activity";
 import Messages from "./pages/Messages";
 
 type Phase =
-  | { k: "loading" } | { k: "setup" } | { k: "login" } | { k: "denied" } | { k: "newpass" }
+  | { k: "loading" } | { k: "login" } | { k: "denied" } | { k: "newpass" }
   | { k: "enroll"; factorId: string; qr: string; secret: string } | { k: "verify"; factorId: string }
   | { k: "ready"; me: { id: string; email: string; role: Admin["role"] } };
 
@@ -31,12 +31,9 @@ export default function AdminApp() {
   const resolve = useCallback(async () => {
     const db = supabase();
     const { data: { session } } = await db.auth.getSession();
-    if (!session) {
-      const { data: needed } = await db.rpc("admin_setup_needed");
-      return setPhase(needed ? { k: "setup" } : { k: "login" });
-    }
+    if (!session) return setPhase({ k: "login" });
     const { data: role } = await db.rpc("my_admin_role");
-    if (!role) { await db.auth.signOut(); return setPhase({ k: "denied" }); }
+    if (role !== "owner" && role !== "admin") { await db.auth.signOut(); return setPhase({ k: "denied" }); }
     const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal?.currentLevel !== "aal2") {
       const { data: f } = await db.auth.mfa.listFactors();
@@ -47,13 +44,15 @@ export default function AdminApp() {
       if (error || !en) return setPhase({ k: "login" });
       return setPhase({ k: "enroll", factorId: en.id, qr: en.totp.qr_code, secret: en.totp.secret });
     }
+    const { data: permitted } = await db.rpc("is_admin", { min_role: role });
+    if (permitted !== true) return setPhase({ k: "denied" });
     if (recovery.current) return setPhase({ k: "newpass" });
     setPhase({ k: "ready", me: { id: session.user.id, email: session.user.email ?? "", role: role as Admin["role"] } });
   }, []);
 
   useEffect(() => {
     const { data: sub } = supabase().auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") { recovery.current = true; void resolve(); }
+      if (event === "PASSWORD_RECOVERY") { recovery.current = true; setTimeout(() => void resolve(), 0); }
       if (event === "SIGNED_OUT") setPhase((p) => (p.k === "denied" ? p : { k: "login" }));
     });
     const id = requestAnimationFrame(() => { void resolve(); });
@@ -62,11 +61,25 @@ export default function AdminApp() {
 
   const signOut = useCallback(async () => { await supabase().auth.signOut(); setPhase({ k: "login" }); }, []);
 
+  // Recheck when an open dashboard resumes or team permissions change.
+  useEffect(() => {
+    if (phase.k !== "ready") return;
+    let active = true;
+    const check = async () => {
+      const db = supabase();
+      const { data } = await db.rpc("is_admin", { min_role: phase.me.role });
+      const { data: { session } } = await db.auth.getSession();
+      if (active && (data !== true || session?.user.id !== phase.me.id)) setPhase({ k: "denied" });
+    };
+    const timer = window.setInterval(check, 60000);
+    window.addEventListener("focus", check);
+    return () => { active = false; clearInterval(timer); window.removeEventListener("focus", check); };
+  }, [phase]);
+
   switch (phase.k) {
     case "loading": return <div className="flex min-h-svh items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-teal" aria-label="Loading" /></div>;
-    case "setup": return <Setup onDone={resolve} />;
     case "login": return <Login onDone={resolve} />;
-    case "denied": return <AuthShell title="No dashboard access" sub="This account isn't a member of the Secretariat. Ask the owner to add you."><button className="text-sm font-semibold text-teal" onClick={() => setPhase({ k: "login" })}>Back to sign in</button></AuthShell>;
+    case "denied": return <AuthShell title="No dashboard access" sub="Sign in with an authorised admin or owner account and verify your authenticator code."><button className="text-sm font-semibold text-teal" onClick={() => setPhase({ k: "login" })}>Back to sign in</button></AuthShell>;
     case "enroll": return <MfaEnroll {...phase} onDone={resolve} onCancel={signOut} />;
     case "verify": return <MfaVerify factorId={phase.factorId} onDone={resolve} onCancel={signOut} />;
     case "newpass": return <NewPassword onDone={() => { recovery.current = false; void resolve(); }} />;
@@ -84,12 +97,12 @@ export default function AdminApp() {
 /* ───────────────────────── layout */
 const NAV = [
   { id: "overview", label: "Overview", icon: "home" },
-  { id: "delegates", label: "Delegates", icon: "users" },
+  { id: "delegates", label: "Registrations", icon: "users" },
   { id: "seats", label: "Seats", icon: "grid" },
   { id: "messages", label: "Messages", icon: "inbox" },
   { id: "content", label: "Website content", icon: "edit", min: "admin" as const },
   { id: "payments", label: "Payments", icon: "card", min: "admin" as const },
-  { id: "emails", label: "Email & API", icon: "mail", min: "admin" as const },
+  { id: "emails", label: "Email & API", icon: "mail", min: "owner" as const },
   { id: "team", label: "Team", icon: "shield" },
   { id: "activity", label: "Activity log", icon: "clock" },
 ];
@@ -152,7 +165,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           {page === "messages" && <Messages />}
           {page === "content" && can("admin") && <ContentEditor />}
           {page === "payments" && can("admin") && <Payments />}
-          {page === "emails" && can("admin") && <Emails />}
+          {page === "emails" && can("owner") && <Emails />}
           {page === "team" && <Team />}
           {page === "activity" && <Activity />}
         </main>

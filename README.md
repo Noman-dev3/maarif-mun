@@ -23,7 +23,7 @@ Everything is managed from **yoursite.com/admin**. No code editing is needed.
 | **Website content** | The CMS: every heading, paragraph, committee, seat, portfolio, schedule item, FAQ, Secretariat contact, 3D-intro caption, brand colour and section switch. Changes are live the moment you press **Save**. "Restore original" brings any section back to the launch content. |
 | **Payments** | Open/close registration, seat-hold time, fees per category, currency, the payment **QR code**, bank / JazzCash / Easypaisa accounts and the instructions delegates see. |
 | **Email & API** | The **Resend API key**, the **sender** address, the **recipient** inboxes, reply-to, notification switches, the three delegate email templates, and a test-email button. |
-| **Team** | (Owner) add Secretariat members as *Admin* (full editing) or *Viewer* (read-only), change roles, remove access. |
+| **Team** | (Owner) add Secretariat members as *Admin* or *Owner*, change roles, remove access. |
 | **Activity log** | Who changed what and when — payments, content, settings, seats, keys. |
 
 **Security.** Sign-in needs a password **and** a 6-digit code from an authenticator app (two-step verification is compulsory). The database itself refuses every request that isn't from a Secretariat member with two-step verification — this is enforced on the server, not just in the page. API keys are stored in a locked table that only the server functions can read; the dashboard can replace them but never show them. Registration and contact forms are rate-limited per device, have a bot trap, and can use Cloudflare Turnstile. Idle dashboards sign out after an hour.
@@ -38,7 +38,7 @@ Everything is managed from **yoursite.com/admin**. No code editing is needed.
 
 ## First-time setup (about 10 minutes)
 
-1. **Create the owner account.** Visit `/admin` on the live site. The first visit shows *Create the owner account* — this works once only, then closes for good. Then scan the QR code with Google Authenticator / Microsoft Authenticator.
+1. **Provision the owner privately.** Use the Supabase dashboard to create a verified Auth user and add that user ID and email to the admins table with the owner role. The public setup route is disabled. Each admin or owner signs in at /admin and verifies an authenticator code. Only owners manage email settings, credentials and membership.
 2. **Email (Resend).** At [resend.com](https://resend.com): add and verify your domain (it gives you DNS records to add), then create an API key with *Sending access*. In the dashboard → **Email & API**: paste the key, set the sender email (on that domain, e.g. `registrations@yourdomain.com`), add the Secretariat inbox(es) that should receive registrations, and press **Send test**.
    - Emails to the Secretariat have the delegate as reply-to, so pressing *Reply* answers the delegate directly.
 3. **Payments.** Upload the QR code, fill in the account details and fees.
@@ -61,10 +61,14 @@ Everything is managed from **yoursite.com/admin**. No code editing is needed.
 
 `npm run build` makes a fully static site in `out/`, so Netlify, Cloudflare Pages or cPanel hosting also work.
 
+## Observers
+
+Choose Observer at registration and select Maarif or non-Maarif affiliation. The configured observer rate and early-bird rules apply. The registration reference identifies the pass without reserving a committee seat. Review school affiliation when verifying payment. The Registrations dashboard includes an Observers filter.
+
 ## Backend (Supabase project "maarif-mun")
 
 - Database, storage, sign-in and the server functions run on Supabase. Nothing extra to host.
-- `supabase/functions/` — source of the server functions: `register`, `payment`, `contact`, `admin` (verify/reject/resend/team), `setup-owner`. They are already deployed. To redeploy after changes: `supabase functions deploy <name> --project-ref gabxqzzsydmxbootcnzj` (register, payment, contact and setup-owner use `--no-verify-jwt`).
+- `supabase/functions/` — source of the server functions: `register`, `payment`, `contact`, `admin` (verify/reject/resend/team), `setup-owner`. They are already deployed. To redeploy after changes: `supabase functions deploy <name> --project-ref gabxqzzsydmxbootcnzj` (register, payment and contact use `--no-verify-jwt`).
 - For existing installations, run `supabase/migrations/20261214000000_registration_age.sql` before releasing the new site and redeploying `register`. The frontend also sends a temporary age prefix in the experience field for compatibility with the previous function. Run the migration again after deploying the function to backfill transitional registrations. Older registrations keep a blank age. Delegations use the first Secretariat WhatsApp contact.
 - `supabase/schema.sql` — the full database schema, policies and storage rules, and `supabase/seed-content.json` the launch content, for rebuilding on a new project.
 - Free Supabase projects pause after a week with no traffic; upgrade to Pro before registration opens, or visit the site/dashboard regularly.

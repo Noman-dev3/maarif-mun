@@ -4,7 +4,7 @@ import { CORS, fail, json, notifyAdmins, REG_COLUMNS, type Reg, safeEqual, servi
 const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/pdf": "pdf" };
 
 async function authorise(ref: string, token: string) {
-  if (!ref || !/^[a-f0-9]{64}$/.test(token)) return null;
+  if (!ref || ref.length > 128 || !/^[a-f0-9]{64}$/.test(token)) return null;
   const db = service();
   const { data } = await db.from("registrations").select(`${REG_COLUMNS}, access_token_hash, proof_submitted_at, created_at`).eq("ref", ref).maybeSingle();
   if (!data || !safeEqual(data.access_token_hash, await sha256(token))) return null;
@@ -18,6 +18,7 @@ Deno.serve(async (req) => {
 
   if (type.includes("application/json")) {
     const b = await req.json().catch(() => ({}));
+    if (!b || typeof b !== "object") return fail("Invalid request.");
     const a = await authorise(String(b.ref ?? ""), String(b.token ?? ""));
     if (!a) return fail("This payment link is not valid.", 404);
     await a.db.rpc("expire_holds");
@@ -38,21 +39,24 @@ Deno.serve(async (req) => {
     const file = form.get("file");
     if (!(file instanceof File)) return fail("Please attach your payment receipt.");
     const ext = TYPES[file.type];
-    if (!ext) return fail("Upload a PNG, JPG, WebP image or a PDF.");
+    if (!Object.hasOwn(TYPES, file.type) || !ext || !file.size) return fail("Upload a PNG, JPG, WebP image or a PDF.");
     if (file.size > 5 * 1024 * 1024) return fail("The file is larger than 5 MB.");
     await a.db.rpc("expire_holds");
     const { data: cur } = await a.db.from("registrations").select("status").eq("id", a.reg.id).single();
     if (!["pending_payment", "proof_submitted"].includes(cur?.status ?? "")) {
-      return fail(cur?.status === "expired" ? "Your seat hold has expired. Please register again or contact the Secretariat." : "This registration is no longer awaiting payment.", 409);
+      return fail(cur?.status === "expired" ? "Your payment window has expired. Please register again or contact the Secretariat." : "This registration is no longer awaiting payment.", 409);
     }
-    const path = `${a.reg.id}/${Date.now()}.${ext}`;
+    const path = `${a.reg.id}/${crypto.randomUUID()}.${ext}`;
     const up = await a.db.storage.from("payment-proofs").upload(path, file, { contentType: file.type, upsert: false });
     if (up.error) { console.error(up.error); return fail("Upload failed. Please try again.", 500); }
     const note = String(form.get("note") ?? "").trim().slice(0, 500) || null;
-    const { error } = await a.db.from("registrations").update({
+    const { data: saved, error } = await a.db.from("registrations").update({
       status: "proof_submitted", proof_path: path, proof_submitted_at: new Date().toISOString(), payment_note: note,
-    }).eq("id", a.reg.id);
-    if (error) { console.error(error); return fail("Could not save your receipt.", 500); }
+    }).eq("id", a.reg.id).in("status", ["pending_payment", "proof_submitted"]).select("id").maybeSingle();
+    if (error || !saved) {
+      await a.db.storage.from("payment-proofs").remove([path]);
+      return fail("Please refresh to check your latest payment status.", error ? 500 : 409);
+    }
     const p = notifyAdmins(a.db, a.reg, "proofSubmitted", note ? `Delegate note: ${note}` : "");
     // deno-lint-ignore no-explicit-any
     const rt = (globalThis as any).EdgeRuntime;

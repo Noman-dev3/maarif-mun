@@ -64,7 +64,7 @@ export default function Overview() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Registrations" value={s.total} sub={`${s.institutions} institution${s.institutions === 1 ? "" : "s"}`} />
-        <Stat label="Confirmed delegates" value={s.paid} tone="text-teal" sub={`${s.awaiting} awaiting payment`} />
+        <Stat label="Confirmed registrations" value={s.paid} tone="text-teal" sub={`${s.awaiting} awaiting payment`} />
         <Stat label="Revenue verified" value={money(s.revenue, cur)} sub={`${money(s.outstanding, cur)} outstanding`} />
         <Stat label="Seats filled" value={`${fill}%`} sub={`${s.taken} taken · ${s.held} held · ${s.totalSeats} total`} />
       </div>

@@ -8,8 +8,8 @@ import { callFn } from "@/lib/supabase";
 import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
 import { Logo, SectionHead, waLink, WhatsAppIcon } from "./ui";
 
-type Form = { name: string; email: string; whatsapp: string; institution: string; category: string; regType: string; age: string; committee: string; seat: string; experience: string };
-const EMPTY: Form = { name: "", email: "", whatsapp: "", institution: "", category: "", regType: "", age: "", committee: "", seat: "", experience: "" };
+type Form = { observer: boolean; name: string; email: string; whatsapp: string; institution: string; category: string; regType: string; age: string; committee: string; seat: string; experience: string };
+const EMPTY: Form = { observer: false, name: "", email: "", whatsapp: "", institution: "", category: "", regType: "", age: "", committee: "", seat: "", experience: "" };
 type Errors = Partial<Record<keyof Form, string>>;
 
 /** Committees a category may request: its own committees plus the Open Category ones. */
@@ -22,11 +22,11 @@ function validate(f: Form): Errors {
   const d = f.whatsapp.replace(/\D/g, "");
   if (d.length < 10 || d.length > 15) e.whatsapp = "Please enter a WhatsApp number with country code, e.g. +92 3XX XXXXXXX.";
   if (f.institution.trim().length < 2) e.institution = "Please enter your school, college or university.";
-  if (!f.category) e.category = "Please select a category.";
+  if (!f.observer && !f.category) e.category = "Please select a category.";
   if (!["School Delegate", "Private Delegate"].includes(f.regType)) e.regType = "Please select a registration type.";
   if (!/^[1-9]\d{0,2}$/.test(f.age) || Number(f.age) > 120) e.age = "Enter your age in whole years (1–120).";
-  if (!f.committee) e.committee = "Please select a committee.";
-  if (!f.seat) e.seat = "Please select a country or portfolio.";
+  if (!f.observer && !f.committee) e.committee = "Please select a committee.";
+  if (!f.observer && !f.seat) e.seat = "Please select a country or portfolio.";
   return e;
 }
 
@@ -64,7 +64,7 @@ export default function Registration() {
       if (!c) return;
       const seat = c.seats.find((s) => s.name.toLowerCase() === seatName.toLowerCase());
       setF((prev) => ({
-        ...prev,
+        ...prev, observer: false,
         committee: c.id,
         seat: seat && (seat.status ?? "available") === "available" ? seat.name : "",
         category: c.category !== "Open Category" ? c.category : prev.category,
@@ -87,13 +87,11 @@ export default function Registration() {
     if (bot) return;
     setStatus({ k: "sending" });
     const r = await callFn<{ ref: string; token: string }>("register", {
-      // The previous register function only persists known fields. Preserve age during rollout.
-      ...f, age: Number(f.age), experience: `[MMUN-age=${f.age}]\n${f.experience}`,
+      ...f, age: Number(f.age),
       regType: f.regType, fullName: f.name, botcheck: bot,
     });
     if (r.ok) {
-      try { localStorage.setItem("mmun-last-registration", JSON.stringify({ ref: r.ref, token: r.token })); } catch { /* private mode */ }
-      router.push(`/pay/?ref=${encodeURIComponent(r.ref)}&t=${r.token}`);
+      router.push(`/pay/#ref=${encodeURIComponent(r.ref)}&t=${r.token}`);
       return;
     }
     if (r.code === "seat_taken") { await refreshSeats(); setF((p) => ({ ...p, seat: "" })); }
@@ -107,10 +105,17 @@ export default function Registration() {
   const pass = f;
   const passCommittee = committees.find((c) => c.id === pass.committee);
   const rateType = f.regType === "Private Delegate" ? "private" : "school";
-  const baseFee = f.category && f.regType ? (settings.pricing.rates[f.category]?.[rateType] ?? settings.fees[f.category]) : undefined;
+  const baseFee = f.observer && f.regType
+    ? settings.observerFees[rateType === "school" ? "maarif" : "nonMaarif"]
+    : f.category && f.regType ? (settings.pricing.rates[f.category]?.[rateType] ?? settings.fees[f.category]) : undefined;
   const earlyBird = settings.pricing.earlyBird;
   const cutoff = earlyBird.cutoffAt ? Date.parse(earlyBird.cutoffAt) : Number.NaN;
-  const earlyBirdActive = earlyBird.enabled && Number.isFinite(cutoff) && Date.now() <= cutoff;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const earlyBirdActive = earlyBird.enabled && Number.isFinite(cutoff) && now <= cutoff;
   const discount = earlyBirdActive && typeof baseFee === "number"
     ? earlyBird.discountType === "fixed"
       ? Math.max(0, earlyBird.discountValue)
@@ -122,14 +127,34 @@ export default function Registration() {
   return (
     <section id="register" className="bg-white py-24 md:py-32" aria-labelledby="reg-title">
       <div className="wrap">
-        <SectionHead id="reg-title" title={texts.registerTitle} lede={texts.registerLede} />
+        <SectionHead id="reg-title" title={f.observer ? "Observer registration" : texts.registerTitle} lede={f.observer ? "Attend committee debates as an audience member. Observers do not represent a country, speak in debate or vote." : texts.registerLede} />
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-teal-l p-5">
-          <p className="text-teal-d">This form is for individual delegates. <strong>Delegation registrations are handled exclusively via WhatsApp.</strong></p>
+          <p className="text-teal-d">Individuals can register as delegates or observers. <strong>Delegation registrations are handled exclusively via WhatsApp.</strong></p>
           <a className="btn btn-teal" href={waLink(secretariat[0]?.wa ?? "", "Assalam o Alaikum. I would like to register a delegation for MAARIF MUN. Please share the liaison pack.")} target="_blank" rel="noopener noreferrer">
             <WhatsAppIcon /> Register a delegation on WhatsApp
           </a>
         </div>
+
+        {settings.registrationOpen && (
+          <fieldset className="mt-8">
+            <legend className="mb-3 text-lg font-semibold">How would you like to attend?</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[false, true].map((observer) => (
+                <label key={String(observer)} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${f.observer === observer ? "border-teal bg-teal-l" : "border-line"}`}>
+                  <input type="radio" name="participation" className="mt-1 accent-teal" checked={f.observer === observer}
+                    onChange={() => {
+                      update({ observer, committee: "", seat: "", category: "", experience: "" });
+                      setNotice(""); setStatus({ k: "idle" });
+                    }} />
+                  <span><strong>{observer ? "Observer" : "Delegate"}</strong>
+                    <span className="mt-1 block text-sm text-slate">{observer ? "Watch the debates without taking a committee seat." : "Choose a committee and represent a country or portfolio."}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
           <div className="rounded-3xl border border-line p-6 md:p-10">
@@ -155,17 +180,18 @@ export default function Registration() {
                     <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email")}</label>
                   <label><span className="text-sm font-medium">WhatsApp number</span>
                     <input {...a11y("whatsapp")} className="field mt-1.5" type="tel" inputMode="tel" autoComplete="tel" placeholder="+92 3XX XXXXXXX" value={f.whatsapp} onChange={(e) => update({ whatsapp: e.target.value })} />{err("whatsapp")}</label>
-                  <label className="sm:col-span-2"><span className="text-sm font-medium">Registration type</span>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">{f.observer ? "Observer affiliation" : "Registration type"}</span>
                     <select {...a11y("regType")} className="field mt-1.5" value={f.regType} onChange={(e) => update({ regType: e.target.value })}>
                       <option value="">Select a registration type</option>
-                      <option value="School Delegate">Maarif school delegate</option>
-                      <option value="Private Delegate">Private / independent delegate</option>
+                      <option value="School Delegate">{f.observer ? "Maarif observer" : "Maarif school delegate"}</option>
+                      <option value="Private Delegate">{f.observer ? "Non-Maarif observer" : "Private / independent delegate"}</option>
                     </select>{err("regType")}
-                    {f.regType === "School Delegate" && <span className="mt-1.5 block text-sm text-mute">This option is only for delegates representing a Maarif school. Delegates from other schools should select Private / independent delegate.</span>}</label>
+                    {f.regType === "School Delegate" && <span className="mt-1.5 block text-sm text-mute">This rate is only for participants from a Maarif school.</span>}</label>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">School, college or university</span>
                     <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" placeholder={f.regType === "Private Delegate" ? "Enter Independent if unaffiliated" : ""} value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
                 </fieldset>
 
+                {!f.observer && <>
                 <fieldset className="mt-10 grid gap-5 sm:grid-cols-2">
                   <legend className="mb-5 text-lg font-semibold tracking-tight">Placement</legend>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">Category</span>
@@ -193,12 +219,13 @@ export default function Registration() {
                     <textarea maxLength={1984} className="field mt-1.5 min-h-28 resize-y" placeholder="Previous conferences, committees or awards." value={f.experience} onChange={(e) => update({ experience: e.target.value })} /></label>
                 </fieldset>
 
+                </>}
                 <input type="text" name="botcheck" value={bot} onChange={(e) => setBot(e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
                 {status.k === "error" && <p role="alert" className="mt-8 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">{status.msg}</p>}
 
                 <div className="mt-10 flex flex-col gap-4 border-t border-line pt-8 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="max-w-sm text-sm leading-relaxed text-mute">{fee !== undefined ? <>Registration fee: {discount > 0 && <span className="mr-1 text-mute line-through">{settings.currency} {baseFee?.toLocaleString("en-US")}</span>}<span className="font-semibold text-ink">{settings.currency} {fee.toLocaleString("en-US")}</span>{discount > 0 && <span className="ml-1 text-teal-d">(early-bird discount applied)</span>}. </> : null}Next you&apos;ll see the payment page. Your seat is held for {settings.holdHours} hours.</p>
-                  <button type="submit" disabled={status.k === "sending"} className="btn btn-teal min-w-52 disabled:opacity-70">
+                  <p className="max-w-sm text-sm leading-relaxed text-mute">{f.observer && f.regType && !baseFee ? "Observer pricing is unavailable. Contact the Secretariat. " : fee !== undefined ? <>Registration fee: {discount > 0 && <span className="mr-1 text-mute line-through">{settings.currency} {baseFee?.toLocaleString("en-US")}</span>}<span className="font-semibold text-ink">{settings.currency} {fee.toLocaleString("en-US")}</span>{discount > 0 && <span className="ml-1 text-teal-d">(early-bird discount applied)</span>}. </> : null}Next you&apos;ll see the payment page. Please pay within {settings.holdHours} hours.</p>
+                  <button type="submit" disabled={status.k === "sending" || (f.observer && !!f.regType && !baseFee)} className="btn btn-teal min-w-52 disabled:opacity-70">
                     {status.k === "sending" && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />}
                     {status.k === "sending" ? "Submitting…" : "Continue to payment"}
                   </button>
@@ -207,13 +234,13 @@ export default function Registration() {
             )}
           </div>
 
-          <aside className="space-y-6" aria-label="Delegate pass preview and process">
+          <aside className="space-y-6" aria-label="Pass preview and process">
             <div className="overflow-hidden rounded-3xl bg-navy text-white shadow-[0_30px_80px_-30px_rgba(11,30,71,0.6)]">
               <div className="flex items-center gap-3 border-b border-white/10 p-5">
                 <Logo size={44} />
                 <div>
                   <p className="font-semibold">MAARIF MUN</p>
-                  <p className="text-xs text-white/60">{conference.edition} · Delegate pass</p>
+                  <p className="text-xs text-white/60">{conference.edition} · {f.observer ? "Observer" : "Delegate"} pass</p>
                 </div>
                 <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Preview</span>
               </div>
@@ -221,7 +248,7 @@ export default function Registration() {
                 <p className={`text-2xl font-semibold tracking-tight ${pass.name ? "" : "text-white/40"}`}>{pass.name || "Your name"}</p>
                 <p className={`mt-1 text-sm ${pass.institution ? "text-white/70" : "text-white/35"}`}>{pass.institution || "School, college or university"}</p>
                 <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
-                  {[["Committee", passCommittee?.id ?? ""], ["Seat", pass.seat], ["Category", pass.category.replace(" Category", "")], ["Ref ID", "On submission"]].map(([k, v]) => (
+                  {(f.observer ? [["Access", "Observer"], ["Affiliation", !f.regType ? "" : rateType === "school" ? "Maarif" : "Non-Maarif"]] : [["Committee", passCommittee?.id ?? ""], ["Seat", pass.seat], ["Category", pass.category.replace(" Category", "")], ["Ref ID", "On submission"]]).map(([k, v]) => (
                     <div key={k}><dt className="text-white/50">{k}</dt><dd className={`mt-0.5 font-medium ${v ? "" : "text-white/35"}`}>{v || "—"}</dd></div>
                   ))}
                 </dl>
@@ -231,7 +258,7 @@ export default function Registration() {
               </div>
             </div>
 
-            <ol className="rounded-3xl bg-mist p-6">
+            {!f.observer && <ol className="rounded-3xl bg-mist p-6">
               {registrationSteps.map((s, i) => (
                 <li key={s.title} className="flex gap-4 py-3">
                   <span className="tnum flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-sm font-semibold text-teal">{i + 1}</span>
@@ -239,7 +266,7 @@ export default function Registration() {
                 </li>
               ))}
               <li className="mt-3 border-t border-line pt-4 text-sm leading-relaxed text-slate"><span className="font-semibold text-ink">Allocation policy.</span> {allocationPolicy}</li>
-            </ol>
+            </ol>}
           </aside>
         </div>
       </div>

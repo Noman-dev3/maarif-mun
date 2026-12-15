@@ -81,8 +81,7 @@ export default function Emails() {
             <p className="mt-1 text-sm text-mute">Email delivery uses Gmail over encrypted SMTP. Use a Google App Password, not the account sign-in password.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="SMTP host"><Input value={draft.smtpHost ?? "smtp.gmail.com"} onChange={(e) => setDraft({ ...draft, smtpHost: e.target.value.trim() })} /></Field>
-            <Field label="SMTP port" hint="Gmail SSL: 465. Supabase blocks outbound ports 25 and 587."><Input type="number" min={1} max={65535} value={draft.smtpPort ?? 465} onChange={(e) => setDraft({ ...draft, smtpPort: Number(e.target.value) })} /></Field>
+            <Field label="Gmail SMTP"><Input readOnly value="smtp.gmail.com · TLS 465" /></Field>
             <Field label="SMTP username"><Input type="email" value={draft.smtpUsername ?? ""} onChange={(e) => setDraft({ ...draft, smtpUsername: e.target.value.trim() })} /></Field>
             <Field label="Sender email" hint="For Gmail, use the authenticated mailbox or a verified send-as alias."><Input type="email" value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value.trim() })} /></Field>
           </div>
