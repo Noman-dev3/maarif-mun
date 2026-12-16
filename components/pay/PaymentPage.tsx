@@ -14,12 +14,21 @@ type Reg = {
 const subscribe = (cb: () => void) => { const id = window.setInterval(cb, 1000); return () => window.clearInterval(id); };
 const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "");
 
-function useParams() {
-  return useSyncExternalStore(
-    () => () => {},
-    () => window.location.search || window.location.hash.slice(1),
-    () => "",
-  );
+function subscribeToLink(refresh: () => void) {
+  window.addEventListener("hashchange", refresh);
+  window.addEventListener("popstate", refresh);
+  return () => {
+    window.removeEventListener("hashchange", refresh);
+    window.removeEventListener("popstate", refresh);
+  };
+}
+
+function readLink() {
+  // Registration links keep the credentials together in the fragment. Tracking
+  // parameters in the query must not hide them. Also accept older query links.
+  const fragment = window.location.hash.slice(1);
+  const params = new URLSearchParams(fragment);
+  return params.has("ref") || params.has("t") ? fragment : window.location.search;
 }
 
 function HoldTimer({ until }: { until: string }) {
@@ -34,30 +43,40 @@ const STEPS = ["Registered", "Payment", "Verification", "Confirmed"];
 const stepOf = (s: Reg["status"]) => (s === "paid" ? 3 : s === "proof_submitted" ? 2 : 1);
 
 export default function PaymentPage() {
+  // The static HTML cannot know the fragment. Wait for the browser snapshot
+  // before declaring a link incomplete, and reset all form state on link changes.
+  const link = useSyncExternalStore(subscribeToLink, readLink, () => null);
+  return <PaymentView key={link === null ? "loading" : "link:" + link} link={link} />;
+}
+
+function PaymentView({ link }: { link: string | null }) {
   const { content: { secretariat, conference }, settings } = useSite();
-  const search = useParams();
-  const [reg, setReg] = useState<Reg | null>(null);
-  const [err, setErr] = useState("");
+  const [result, setResult] = useState<Reg | { error: string } | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [upErr, setUpErr] = useState("");
 
-  const params = new URLSearchParams(search);
+  const params = new URLSearchParams(link ?? "");
   const ref = params.get("ref") ?? "", token = params.get("t") ?? "";
+
+  const incomplete = link !== null && (!ref || !token);
+  const reg = result && "ref" in result ? result : null;
+  const err = incomplete ? "This payment link is incomplete. Open the full private link from your registration email."
+    : result && "error" in result ? result.error : "";
 
   const load = useCallback(async () => {
     if (!ref || !token) return;
     const r = await callFn<Reg>("payment", { ref, token });
-    if (r.ok) setReg(r as unknown as Reg); else setErr(r.error);
+    setResult(r.ok ? r : { error: r.error });
   }, [ref, token]);
 
   useEffect(() => {
-    if (!ref || !token) { requestAnimationFrame(() => setErr("This payment link is incomplete. Use the link from your registration email.")); return; }
+    if (!ref || !token) return;
     const id = requestAnimationFrame(() => { void load(); });
     return () => cancelAnimationFrame(id);
-  }, [search, ref, token, load]);
+  }, [ref, token, load]);
 
   const pick = (f: File | null) => {
     setUpErr("");
@@ -89,15 +108,16 @@ export default function PaymentPage() {
       <header className="border-b border-line bg-white">
         <div className="wrap flex h-[68px] items-center justify-between">
           <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/`} className="flex items-center gap-3"><Logo size={36} /><span className="font-semibold tracking-tight">{conference.name} <span className="font-normal text-mute">· Payment</span></span></a>
-          {reg && <span className="tnum rounded-full bg-mist px-3 py-1.5 text-sm font-semibold">{reg.ref}</span>}
+          {reg && <span className="tnum shrink-0 whitespace-nowrap rounded-full bg-mist px-3 py-1.5 text-sm font-semibold">{reg.ref}</span>}
         </div>
       </header>
 
       <div className="wrap py-10 md:py-16">
         {err ? (
           <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
-            <p className="text-2xl font-semibold tracking-tight">Payment link not found</p>
-            <p className="mt-2 text-slate">{err}</p>
+            <p className="text-2xl font-semibold tracking-tight">{incomplete ? "Full payment link required" : "Unable to load payment details"}</p>
+            <p role="alert" className="mt-2 text-slate">{err}</p>
+            {!incomplete && <button type="button" className="mx-auto mt-5 block font-semibold text-teal underline" onClick={() => { setResult(null); void load(); }}>Try again</button>}
             {sg && <a className="btn btn-teal mt-6" href={waLink(sg.wa, "Assalam o Alaikum, I need help with my MAARIF MUN payment link.")} target="_blank" rel="noopener noreferrer"><WhatsAppIcon /> Contact the Secretariat</a>}
           </div>
         ) : !reg ? (
@@ -175,7 +195,7 @@ export default function PaymentPage() {
                         <span className="inline-flex rounded-full bg-gold-l px-3 py-1 text-sm font-semibold text-[#8a6418]">Under verification</span>
                         <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">Receipt received</h2>
                         <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. The Secretariat will verify your payment and email your confirmation. Your registration is on hold meanwhile.</p>
-                        <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setReg({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
+                        <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setResult({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
                       </div>
                     ) : (
                       <form onSubmit={upload} noValidate>
