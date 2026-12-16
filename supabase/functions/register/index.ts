@@ -1,6 +1,6 @@
 import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_shared/eligibility.ts";
 // Public: prove the email address with a code, then create a registration, hold the seat, email delegate + Secretariat.
-import { emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, schoolError, tidy } from "../_shared/validate.ts";
+import { emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
 import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 type Seat = { name: string };
@@ -28,6 +28,11 @@ Deno.serve(async (req) => {
   f.whatsapp = normalisePhone(f.whatsapp);
   const key = emailKey(f.email);
   const delegateType = f.regType;
+  const studentNumber = delegateType === "School Delegate" && typeof body.studentNumber === "string" ? body.studentNumber.trim() : "";
+  if (delegateType === "School Delegate") {
+    const problem = studentNumberError(studentNumber);
+    if (problem) return fail(problem);
+  }
   if (!["School Delegate", "Private Delegate"].includes(delegateType)) return fail("Choose School Delegate or Private Delegate.");
   const age = body.age;
   if (!eligibleAge(age)) return fail("Enter an age from 12 to 20 in whole years.");
@@ -146,6 +151,7 @@ Deno.serve(async (req) => {
   for (let attempt = 0; attempt < 6 && !reg; attempt++) {
     const ref = `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
+      maarif_student_number: studentNumber || null,
       policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
       ref, age, full_name: f.fullName, email: f.email, email_key: key, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
       reg_type: observer ? (rateType === "school" ? "Maarif Observer" : "Non-Maarif Observer") : delegateType,

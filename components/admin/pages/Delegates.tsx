@@ -161,6 +161,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {row("Email", <a className="text-teal" href={`mailto:${reg.email}`}>{reg.email}</a>)}
             {row("WhatsApp", <a className="text-teal" href={`https://wa.me/${wa.startsWith("0") ? "92" + wa.slice(1) : wa}`} target="_blank" rel="noopener noreferrer">{reg.whatsapp}</a>)}
             {row("Institution", reg.institution)}
+            {reg.maarif_student_number && row("Maarif student registration number", reg.maarif_student_number)}
             {row("Policies accepted", reg.policies_accepted_at ? new Date(reg.policies_accepted_at).toLocaleString("en-GB") : "No acknowledgement recorded")}
             {row("Age", reg.age)}
             {row("Type", reg.reg_type)}

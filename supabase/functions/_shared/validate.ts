@@ -121,3 +121,11 @@ export function messageError(raw: string): string {
   if ((message.match(/https?:\/\/|www\./gi)?.length ?? 0) > 2) return "Please remove some of the links from your message.";
   return "";
 }
+
+export function studentNumberError(value: string): string {
+  const number = value.trim();
+  if (!number) return "Enter your Maarif student registration number.";
+  if (number.length > 64 || !/\p{Nd}/u.test(number) || !/^[\p{L}\p{M}\p{Nd} ./_-]+$/u.test(number))
+    return "Use the registration number on your school record, including at least one digit.";
+  return "";
+}

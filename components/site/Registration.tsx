@@ -1,7 +1,7 @@
 "use client";
 
 import { eligibleAge, discountedFee, policySnapshot } from "@/supabase/functions/_shared/eligibility";
-import { emailError, mailDomainError, nameError, phoneError, schoolError } from "@/supabase/functions/_shared/validate";
+import { emailError, mailDomainError, nameError, phoneError, studentNumberError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { committeeLabel } from "@/lib/content";
@@ -11,13 +11,14 @@ import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
 import { PolicyLink } from "./Resources";
 import { Logo, SectionHead, WhatsAppIcon, waLink } from "./ui";
 
-type Form = { observer: boolean; name: string; email: string; whatsapp: string; institution: string; conductAccepted: boolean; refundAccepted: boolean; regType: string; age: string; committee: string; seat: string; experience: string };
-const EMPTY: Form = { observer: false, name: "", email: "", whatsapp: "", institution: "", conductAccepted: false, refundAccepted: false, regType: "", age: "", committee: "", seat: "", experience: "" };
+type Form = { observer: boolean; name: string; email: string; whatsapp: string; institution: string; studentNumber: string; conductAccepted: boolean; refundAccepted: boolean; regType: string; age: string; committee: string; seat: string; experience: string };
+const EMPTY: Form = { observer: false, name: "", email: "", whatsapp: "", institution: "", studentNumber: "", conductAccepted: false, refundAccepted: false, regType: "", age: "", committee: "", seat: "", experience: "" };
 type Errors = Partial<Record<keyof Form, string>>;
 
 function validate(f: Form): Errors {
   const e: Errors = {};
   const checks: [keyof Form, string][] = [["name", nameError(f.name)], ["email", emailError(f.email)], ["whatsapp", phoneError(f.whatsapp)], ["institution", schoolError(f.institution)]];
+  if (f.regType === "School Delegate") checks.push(["studentNumber", studentNumberError(f.studentNumber)]);
   for (const [k, message] of checks) if (message) e[k] = message;
   if (!eligibleAge(Number(f.age))) e.age = "Enter your age in whole years from 12 to 20.";
   if (!f.conductAccepted) e.conductAccepted = "Please agree to the Code of Conduct.";
@@ -53,6 +54,7 @@ export default function Registration() {
     const next = { ...f, ...patch };
     if (patch.committee !== undefined) setNotice("");
     if (patch.committee !== undefined && patch.committee !== f.committee) next.seat = patch.seat ?? "";
+    if (next.regType !== "School Delegate") next.studentNumber = "";
     setF(next);
     if (patch.email !== undefined) { setVerify(null); setCode(""); }
     if (tried) setErrors(validate(next));
@@ -203,6 +205,14 @@ export default function Registration() {
                       <option value="Private Delegate">{f.observer ? "Non-Maarif observer" : "Private / independent delegate"}</option>
                     </select>{err("regType")}
                     {f.regType === "School Delegate" && <span className="mt-1.5 block text-sm text-mute">This rate is only for participants from a Maarif school.</span>}</label>
+                  {f.regType === "School Delegate" && (
+                    <label className="sm:col-span-2">
+                      <span className="text-sm font-medium">Maarif student registration number (required)</span>
+                      <input {...a11y("studentNumber")} className="field mt-1.5" type="text" autoComplete="off" spellCheck={false} required maxLength={64}
+                        value={f.studentNumber} onChange={(e) => update({ studentNumber: e.target.value })} />
+                      {err("studentNumber") ?? <span className="mt-1.5 block text-sm text-mute">Enter the number shown on your school record, including any leading zeros.</span>}
+                    </label>
+                  )}
                   <label className="sm:col-span-2"><span className="text-sm font-medium">School, college or university</span>
                     <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" placeholder={f.regType === "Private Delegate" ? "Enter Independent if unaffiliated" : ""} value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
                 </fieldset>
