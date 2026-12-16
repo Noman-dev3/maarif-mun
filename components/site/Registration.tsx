@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { delegateCategory } from "@/supabase/functions/_shared/eligibility";
+import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { committeeLabel, type Committee } from "@/lib/content";
 import { useSite } from "@/lib/site";
@@ -22,9 +23,9 @@ function validate(f: Form): Errors {
   const d = f.whatsapp.replace(/\D/g, "");
   if (d.length < 10 || d.length > 15) e.whatsapp = "Please enter a WhatsApp number with country code, e.g. +92 3XX XXXXXXX.";
   if (f.institution.trim().length < 2) e.institution = "Please enter your school, college or university.";
-  if (!f.observer && !f.category) e.category = "Please select a category.";
+  if (!f.observer && !delegateCategory(Number(f.age))) e.age = "Delegates must be aged 12 to 22. Enter your age in whole years.";
   if (!["School Delegate", "Private Delegate"].includes(f.regType)) e.regType = "Please select a registration type.";
-  if (!/^[1-9]\d{0,2}$/.test(f.age) || Number(f.age) > 120) e.age = "Enter your age in whole years (1–120).";
+  if (f.observer && (!/^[1-9]\d{0,2}$/.test(f.age) || Number(f.age) > 120)) e.age = "Enter your age in whole years (1–120).";
   if (!f.observer && !f.committee) e.committee = "Please select a committee.";
   if (!f.observer && !f.seat) e.seat = "Please select a country or portfolio.";
   return e;
@@ -49,28 +50,34 @@ export default function Registration() {
 
   const update = (patch: Partial<Form>) => {
     const next = { ...f, ...patch };
-    if (patch.category !== undefined && next.committee && !allowed(committees, next.category).some((c) => c.id === next.committee)) { next.committee = ""; next.seat = ""; }
+    next.category = next.observer ? "" : delegateCategory(Number(next.age));
+    if (next.committee && !allowed(committees, next.category).some((c) => c.id === next.committee)) {
+      next.committee = "";
+      next.seat = "";
+      setNotice("That committee is outside your age group. Please choose another committee.");
+    } else if (patch.committee !== undefined) {
+      setNotice("");
+    }
     if (patch.committee !== undefined && patch.committee !== f.committee) next.seat = patch.seat ?? "";
     setF(next);
     if (tried) setErrors(validate(next));
   };
 
   // Seat chosen in the committee matrix, or arriving from ?committee=UNSC&country=Pakistan
-  const committeesRef = useRef(committees);
-  useEffect(() => { committeesRef.current = committees; }, [committees]);
+  const apply = useEffectEvent((id: string, seatName: string) => {
+    const c = committees.find((x) => x.id === id.toUpperCase());
+    if (!c) return;
+    const category = delegateCategory(Number(f.age));
+    if (category && c.category !== "Open Category" && c.category !== category) {
+      setNotice(`${c.id} is outside your age group. Please choose another committee.`);
+      return;
+    }
+    const seat = c.seats.find((s) => s.name.toLowerCase() === seatName.toLowerCase());
+    const available = seat && (seat.status ?? "available") === "available";
+    update({ observer: false, committee: c.id, seat: available ? seat.name : "" });
+    if (seat) setNotice(available ? `${seat.name} selected in ${c.id}. Complete your details below to request it.` : `${seat.name} is unavailable. Please pick another open seat.`);
+  });
   useEffect(() => {
-    const apply = (id: string, seatName: string) => {
-      const c = committeesRef.current.find((x) => x.id === id.toUpperCase());
-      if (!c) return;
-      const seat = c.seats.find((s) => s.name.toLowerCase() === seatName.toLowerCase());
-      setF((prev) => ({
-        ...prev, observer: false,
-        committee: c.id,
-        seat: seat && (seat.status ?? "available") === "available" ? seat.name : "",
-        category: c.category !== "Open Category" ? c.category : prev.category,
-      }));
-      setNotice(seat ? ((seat.status ?? "available") === "available" ? `${seat.name} selected in ${c.id}. Complete your details below to request it.` : `${seat.name} is ${seat.status === "pending" ? "on hold while payment is confirmed" : "already allocated"}. Please pick another open seat.`) : "");
-    };
     const onSeat = (e: Event) => { const d = (e as CustomEvent<SeatEventDetail>).detail; apply(d.committee, d.seat); };
     window.addEventListener(SEAT_EVENT, onSeat);
     const p = new URLSearchParams(window.location.search);
@@ -180,7 +187,7 @@ export default function Registration() {
                   <label><span className="text-sm font-medium">Full name</span>
                     <input {...a11y("name")} className="field mt-1.5" autoComplete="name" value={f.name} onChange={(e) => update({ name: e.target.value })} />{err("name")}</label>
                   <label><span className="text-sm font-medium">Age (years)</span>
-                    <input {...a11y("age")} className="field mt-1.5" type="number" min="1" max="120" step="1" inputMode="numeric" required value={f.age} onChange={(e) => update({ age: e.target.value })} />{err("age")}</label>
+                    <input {...a11y("age")} className="field mt-1.5" type="number" min={f.observer ? 1 : 12} max={f.observer ? 120 : 22} step="1" inputMode="numeric" required value={f.age} onChange={(e) => update({ age: e.target.value })} />{err("age")}</label>
                   <label><span className="text-sm font-medium">Email address</span>
                     <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email")}</label>
                   <label><span className="text-sm font-medium">WhatsApp number</span>
@@ -199,11 +206,12 @@ export default function Registration() {
                 {!f.observer && <>
                 <fieldset className="mt-10 grid gap-5 sm:grid-cols-2">
                   <legend className="mb-5 text-lg font-semibold tracking-tight">Placement</legend>
-                  <label className="sm:col-span-2"><span className="text-sm font-medium">Category</span>
-                    <select {...a11y("category")} className="field mt-1.5" value={f.category} onChange={(e) => update({ category: e.target.value })}>
-                      <option value="">Select a category</option>
-                      {categories.map((c) => <option key={c.id} value={c.id}>{c.id} ({c.range})</option>)}
-                    </select>{err("category")}</label>
+                  <div className="sm:col-span-2">
+                    <span className="text-sm font-medium">Category by age</span>
+                    <p className="mt-1.5 text-teal-d" aria-live="polite">
+                      {categories.filter((c) => !f.category || c.id === f.category).map((c) => `${c.name} (${c.range})`).join(" · ")}
+                    </p>
+                  </div>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">Committee</span>
                     <select {...a11y("committee")} className="field mt-1.5" value={f.committee} onChange={(e) => update({ committee: e.target.value })}>
                       <option value="">Select a committee</option>

@@ -36,26 +36,26 @@ export const replyTime = "Same day, 9am–9pm";
 export const categories = [
   {
     id: "Juniors Category",
-    name: "Juniors",
-    range: "Grades 7–10",
-    big: "7–10",
-    programme: "IGCSE / O Levels I & II",
-    text: "The entry category for first and second year O Level delegates. A first, well-documented step into formal debate.",
-    committees: "UN Women (UNW) · Pakistan National Assembly (PNA)",
-    delegation: "Single Delegation · National Portfolio",
+    name: "Junior Category",
+    range: "Ages 12–15",
+    big: "12–15",
+    programme: "Ages 12–15",
+    text: "Delegates aged 12 to 15 can request a seat in UN Women or any Open Category committee.",
+    committees: "UN Women (UNW)",
+    delegation: "Single Delegation",
   },
   {
     id: "Seniors Category",
-    name: "Seniors",
-    range: "O Levels III · Grades 11–12 · University",
-    big: "11–12",
-    programme: "IGCSE / O Levels III, A Levels / HSSC, University 1st Year",
-    text: "O Levels III, A Levels / HSSC and University 1st Year delegates share one senior floor.",
-    committees: "UN Security Council (UNSC) · Historical Crisis Committee (HCC)",
+    name: "Senior Category",
+    range: "Ages 16–22",
+    big: "16–22",
+    programme: "Ages 16–22",
+    text: "Delegates aged 16 to 22 can request a seat in the Security Council, the Crisis Committee or any Open Category committee.",
+    committees: "UN Security Council (UNSC) · Crisis Committee (CC)",
     delegation: "Dual Delegation · Crisis Cabinet",
   },
 ];
-export const openCategoryNote = "WHO, UNHRC and FIFA are Open Category committees. Delegates from either category may request them, subject to available seats in the country matrix.";
+export const openCategoryNote = "WHO, PNA, UNHRC and FIFA are open to both age groups. Seats are subject to availability and final confirmation by the Secretariat.";
 
 export const experiences = [
   { title: "Committee Debates", when: "All three days", text: "Formal sessions run on all three days, in each committee room." },
@@ -73,7 +73,7 @@ export const disciplines = [
 
 export const adviserSteps = [
   { title: "Request the Liaison Pack", text: "Message the Secretariat on WhatsApp with your institution name and expected delegation size." },
-  { title: "Submit the Delegation Roster", text: "Return the roster with each delegate's name, class or year, and preferred committee." },
+  { title: "Submit the Delegation Roster", text: "Return the roster with each delegate’s name, age and preferred committee." },
   { title: "Confirm Allocation via Payment", text: "The Secretariat confirms category placement and sends payment details. Seats are held only after payment." },
   { title: "Receive the Country Matrix", text: "Your delegates receive their confirmed country or portfolio, with the study guide for each committee." },
 ];
@@ -115,7 +115,7 @@ export const schedule: { label: string; date: string; items: ScheduleItem[] }[] 
     ],
   },
 ];
-export const scheduleNote = "The same programme applies to Juniors, Seniors and university delegates. Exact timings are confirmed with the final programme.";
+export const scheduleNote = "Both age groups follow the same schedule. Exact timings are confirmed with the final programme.";
 
 /* ───────────────────────────── committees & seat matrix */
 
@@ -174,7 +174,7 @@ const committeesDefault: Committee[] = [
     ]),
   },
   {
-    id: "PNA", title: "Pakistan National Assembly", category: "Juniors Category", delegation: "National Portfolio", language: "English / Urdu (bilingual)", guide: "Coming Soon",
+    id: "PNA", title: "Pakistan National Assembly", category: "Open Category", delegation: "National Portfolio", language: "English / Urdu (bilingual)", guide: "Coming Soon",
     blurb: "Twenty-five parliamentary portfolios, from the Prime Minister to the back benches.",
     overview: "The National Assembly debates national policy in parliamentary form. Members move bills, raise points of order and answer to the House in a bilingual chamber. Each delegate holds one ministerial or parliamentary portfolio.",
     topicA: TBC_A, topicB: TBC_B,
@@ -223,7 +223,7 @@ export const seatStats = (c: Committee) => ({
 });
 
 export const faqs: { q: string; a: string }[] = [
-  { q: "Who can register?", a: "Juniors (Grades 7–10, IGCSE / O Levels I & II) and Seniors (O Levels III, Grades 11–12, A Levels / HSSC and University 1st Year). WHO, UNHRC and FIFA are open to both categories." },
+  { q: "Who can register?", a: "Delegates aged 12–15 register in the Junior Category. Those aged 16–22 register in the Senior Category. WHO, PNA, UNHRC and FIFA are open to both age groups." },
   { q: "When is my country or portfolio confirmed?", a: "Seats are first come, first served. A country or portfolio is held only after the Secretariat confirms payment. Until then, the seat stays open to other delegates." },
   { q: "How do I pay?", a: "After you submit the form, a payment page shows the QR code and account details, and the same link is emailed to you. Upload your receipt there. Quote your reference ID (MMUN-27-…) in every message." },
   { q: "Can a school or university register a delegation?", a: "Yes. Delegations register exclusively via WhatsApp. Message the Secretariat with your institution name and expected delegation size to request the liaison pack." },
@@ -241,16 +241,16 @@ export const defaultContent = {
       { kicker: "2nd Edition", title: "MAARIF MUN", line: "29–31 January 2027" },
       { kicker: "The venue", title: "Hayatabad Campus, Peshawar", line: "Hosted by Pak-Turk Maarif International Schools & Colleges" },
       { kicker: "The opening gavel", title: "Three days of diplomacy, debate & resolution", line: "29 January 2027 · 09:00 PKT" },
-      { kicker: "Seven committees", title: "UNSC · WHO · HCC · PNA · UNHRC · UN Women · FIFA", line: "Juniors, Seniors and Open Category" },
+      { kicker: "Seven committees", title: "UNSC · WHO · HCC · PNA · UNHRC · UN Women · FIFA", line: "Juniors 12–15 · Seniors 16–22" },
       { kicker: "Registration open", title: "Take your seat in the Assembly", line: "First come, first served. Seats are held after payment." },
     ],
   },
   texts: {
     overviewTitle: "MAARIF Model United Nations",
-    overviewLede: "An academic Model United Nations conference for schools, colleges and universities, organised by the International Qualifications Section at Pak-Turk Maarif International Schools & Colleges, Hayatabad Campus, Peshawar.",
+    overviewLede: "An academic Model United Nations conference for delegates aged 12–22, organised by the International Qualifications Section at Pak-Turk Maarif International Schools & Colleges, Hayatabad Campus, Peshawar.",
     overviewCta: "Register now",
     overviewCta2: "View the committees",
-    countdownNote: "Registration is open for Juniors and Seniors. Seats are confirmed once payment is verified.",
+    countdownNote: "Registration is open to delegates aged 12–22. Seats are confirmed once payment is verified.",
     aboutTitle: "Diplomacy, in session",
     aboutBody: [
       "The conference is hosted by Pak-Turk Maarif International Schools & Colleges at the Hayatabad Campus in Peshawar, and run by the International Qualifications Section.",
@@ -259,7 +259,7 @@ export const defaultContent = {
     ],
     disciplinesTitle: "Judged across three days",
     eligibilityTitle: "Two categories, one standard",
-    eligibilityLede: "Delegates are placed in the category that matches their current class or year of study. Committee assignment follows the category, and the Secretariat confirms the final seat.",
+    eligibilityLede: "Your age determines your category. The Secretariat confirms your seat based on your committee preferences, experience and available places.",
     experiencesTitle: "Four signature experiences",
     committeesTitle: "Seven committees",
     committeesLede: "Seven committees, seven agendas. Choose a committee to read its brief and see which countries and portfolios are still open.",
@@ -269,7 +269,7 @@ export const defaultContent = {
     advisersLede: "Faculty advisers and university coordinators can register a whole delegation in four steps. The liaison pack covers registration, category placement, transport notes and the adviser schedule.",
     advisersCta: "Request the liaison pack",
     registerTitle: "Delegate registration",
-    registerLede: "Open to Juniors, Seniors and university delegates. Choose a committee and an open country or portfolio. After submitting, you'll see the payment details and receive them by email.",
+    registerLede: "Enter your age to see the committees available to you. Juniors are aged 12–15 and Seniors are aged 16–22. Choose an available country or portfolio. After you submit, you’ll see the payment details and receive them by email.",
     contactTitle: "Speak to the Secretariat",
     contactLede: "Write to the leadership team for registration, delegation and payment questions. Each number opens a direct WhatsApp chat.",
     faqTitle: "Questions",

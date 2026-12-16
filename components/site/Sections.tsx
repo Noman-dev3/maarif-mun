@@ -11,7 +11,7 @@ export function Overview() {
     ["Dates", conference.datesShort, "2027 · three full days"],
     ["Venue", "Hayatabad Campus", "Peshawar"],
     ["Committees", String(committees.length).padStart(2, "0"), committees.map((c) => c.id).join(" · ")],
-    ["Categories", "Juniors & Seniors", "Grades 7–12 and University 1st Year"],
+    ["Categories", "Ages 12–22", "Juniors 12–15 · Seniors 16–22"],
   ];
   return (
     <section id="about" className="bg-white pt-24 md:pt-32" aria-labelledby="about-title">
@@ -86,13 +86,12 @@ export function About() {
               <div className="flex items-start justify-between gap-6">
                 <div>
                   <h3 className="text-2xl font-semibold tracking-tight">{c.name}</h3>
-                  <p className="mt-1 text-slate">{c.range}</p>
+                  <p className="mt-1 text-slate">Age in years</p>
                 </div>
-                <p className="tnum text-4xl font-semibold tracking-tight text-teal md:text-5xl">{c.big}</p>
+                <p className="tnum whitespace-nowrap text-4xl font-semibold tracking-tight text-teal md:text-5xl">{c.big}</p>
               </div>
               <p className="mt-5 text-[15px] leading-relaxed text-slate">{c.text}</p>
               <dl className="mt-6 space-y-3 border-t border-line pt-5 text-[15px]">
-                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Programme</dt><dd>{c.programme}</dd></div>
                 <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Committees</dt><dd>{c.committees}</dd></div>
                 <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Delegation</dt><dd>{c.delegation}</dd></div>
               </dl>

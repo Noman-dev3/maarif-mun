@@ -1,3 +1,4 @@
+import { delegateCategory } from "../_shared/eligibility.ts";
 // Public: create a registration, hold the seat, email delegate + Secretariat.
 import { CORS, EMAIL_RE, fail, json, notifyAdmins, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
@@ -28,6 +29,13 @@ Deno.serve(async (req) => {
   const age = body.age;
   if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120)
     return fail("Enter your age in whole years (1–120).");
+
+  if (!observer) {
+    const category = delegateCategory(age);
+    if (!category) return fail("Delegates must be aged 12 to 22.");
+    if (category !== f.category) return fail("Your category must match your age. Refresh the page and try again.");
+    f.category = category;
+  }
 
   // Remove the compatibility prefix when the dedicated age column is available.
   const prefixAge = `[MMUN-age=${age}]`;
