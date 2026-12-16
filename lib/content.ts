@@ -40,8 +40,8 @@ export const categories = [
     range: "Ages 12–15",
     big: "12–15",
     programme: "Ages 12–15",
-    text: "Delegates aged 12 to 15 can request a seat in UN Women or any Open Category committee.",
-    committees: "UN Women (UNW)",
+    text: "Juniors can choose WHO or FIFA. They may also apply for a portfolio in PNA.",
+    committees: "WHO · FIFA",
     delegation: "Single Delegation",
   },
   {
@@ -50,12 +50,12 @@ export const categories = [
     range: "Ages 16–22",
     big: "16–22",
     programme: "Ages 16–22",
-    text: "Delegates aged 16 to 22 can request a seat in the Security Council, the Crisis Committee or any Open Category committee.",
-    committees: "UN Security Council (UNSC) · Crisis Committee (CC)",
-    delegation: "Dual Delegation · Crisis Cabinet",
+    text: "Seniors can choose UNSC, UNHRC, UN Women or the Crisis Committee. They may also apply for a portfolio in PNA.",
+    committees: "UNSC · UNHRC · UNW · Crisis Committee (CC)",
+    delegation: "Single Delegation · Dual Delegation · Crisis Cabinet",
   },
 ];
-export const openCategoryNote = "WHO, PNA, UNHRC and FIFA are open to both age groups. Seats are subject to availability and final confirmation by the Secretariat.";
+export const openCategoryNote = "Pakistan National Assembly (PNA) is the only committee open to both age groups. Delegates aged 12–22 may request an available portfolio.";
 
 export const experiences = [
   { title: "Committee Debates", when: "All three days", text: "Formal sessions run on all three days, in each committee room." },
@@ -72,14 +72,14 @@ export const disciplines = [
 ];
 
 export const adviserSteps = [
-  { title: "Request the Liaison Pack", text: "Message the Secretariat on WhatsApp with your institution name and expected delegation size." },
-  { title: "Submit the Delegation Roster", text: "Return the roster with each delegate’s name, age and preferred committee." },
+  { title: "Request the Liaison Pack", text: "Send the Secretariat your institution name, campus and number of delegations (one or two) on WhatsApp." },
+  { title: "Submit the Delegation Roster", text: "Send a separate roster for each delegation with each delegate’s name, age and preferred committee." },
   { title: "Confirm Allocation via Payment", text: "The Secretariat confirms category placement and sends payment details. Seats are held only after payment." },
   { title: "Receive the Country Matrix", text: "Your delegates receive their confirmed country or portfolio, with the study guide for each committee." },
 ];
 
 export const registrationSteps = [
-  { title: "Submit the form", text: "Choose your committee and an open country. The seat is held while you pay." },
+  { title: "Submit the form", text: "Enter your age, then choose an eligible committee and an available country or portfolio." },
   { title: "Pay and upload the receipt", text: "The payment page shows the QR code and account details. Upload a screenshot of your payment." },
   { title: "Secretariat verifies", text: "Your country or portfolio is confirmed once payment is verified." },
   { title: "Confirmation email", text: "You receive an email confirming your seat, followed by the study guide." },
@@ -150,7 +150,7 @@ const committeesDefault: Committee[] = [
     seats: rows("UNSC", [["Pakistan", "pk"], ["United States", "us"], ["United Kingdom", "gb"], ["France", "fr"], ["China", "cn"], ["Russia", "ru"], ["Japan", "jp"], ["South Korea", "kr"], ["Switzerland", "ch"], ["Algeria", "dz"], ["Brazil", "br"], ["Ecuador", "ec"], ["Guyana", "gy"], ["Malta", "mt"], ["Sierra Leone", "sl"]]),
   },
   {
-    id: "WHO", title: "World Health Organization", category: "Open Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
+    id: "WHO", title: "World Health Organization", category: "Juniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
     blurb: "Global health standards, outbreak response and the money that pays for both.",
     overview: "The World Health Organization sets global health standards and coordinates the response to outbreaks. Delegates balance medical evidence, national capacity and funding.",
     topicA: TBC_A, topicB: TBC_B,
@@ -158,19 +158,47 @@ const committeesDefault: Committee[] = [
     seats: rows("WHO", [["Pakistan", "pk"], ["India", "in"], ["United States", "us"], ["United Kingdom", "gb"], ["France", "fr"], ["Germany", "de"], ["China", "cn"], ["Japan", "jp"], ["Brazil", "br"], ["Nigeria", "ng"], ["Egypt", "eg"], ["South Africa", "za"], ["Kenya", "ke"], ["Indonesia", "id"], ["Turkey", "tr"], ["Saudi Arabia", "sa"], ["United Arab Emirates", "ae"], ["Canada", "ca"], ["Australia", "au"], ["Italy", "it"], ["Spain", "es"], ["Mexico", "mx"], ["Argentina", "ar"], ["Bangladesh", "bd"], ["Thailand", "th"], ["Sweden", "se"]]),
   },
   {
-    id: "HCC", title: "Historical Crisis Committee", category: "Seniors Category", delegation: "Crisis Cabinet", language: "English", guide: "Coming Soon",
-    blurb: "The Congress of Vienna, 1815: twenty cabinets redraw Europe against the clock.",
-    overview: "The Historical Crisis Committee replays one fixed moment in history. This edition sits at the Congress of Vienna in 1815, where the great powers rebuild Europe after Napoleon. A crisis staff sends live updates, and each cabinet must act, negotiate and defend every decision under time pressure.",
-    topicA: "The Congress of Vienna, 1815 — the settlement of Europe", topicB: "Crisis updates from the cabinet table — issued live",
+    id: "CC",
+    title: "Crisis Committee",
+    category: "Seniors Category",
+    delegation: "Crisis Cabinet",
+    language: "English",
+    guide: "Coming Soon",
+    blurb: "Fast-paced diplomacy, unexpected developments and high-stakes decisions in an evolving global crisis.",
+    overview: "The Crisis Committee is a dynamic, fast-paced simulation where delegates assume the roles of influential political leaders, diplomats, security officials and international stakeholders. Unlike conventional MUN committees, delegates must respond to unpredictable crisis updates, negotiate alliances, issue directives and make immediate strategic decisions.\n\nThe committee challenges delegates to demonstrate adaptability, critical thinking, leadership, negotiation and decision-making under pressure, where every action can influence the course of the crisis.",
+    topicA: "Geopolitics & Global Security - Revealed live",
+    topicB: "AI & Technological Threats— Revealed live",
     profile: "Quick thinkers who stay calm, write fast and can act without a fixed script.",
-    seats: rows("HCC", [
-      ["Prince Klemens von Metternich", "at", "hcc", "Austrian Empire"], ["Lord Castlereagh", "gb", "hcc", "United Kingdom"], ["Tsar Alexander I", "ru", "hcc", "Russian Empire"],
-      ["Prince Karl August von Hardenberg", "de", "hcc", "Kingdom of Prussia"], ["Charles-Maurice de Talleyrand", "fr", "hcc", "Kingdom of France"], ["Reis-ül-Küttab of the Porte", "tr", "hcc", "Ottoman Empire"],
-      ["Marquis of Labrador", "es", "hcc", "Kingdom of Spain"], ["Count of Palmela", "pt", "hcc", "Kingdom of Portugal"], ["Count von Löwenhielm", "se", "hcc", "Sweden-Norway"],
-      ["Count von Bernstorff", "dk", "hcc", "Kingdom of Denmark"], ["Prince von Wrede", "de", "hcc", "Kingdom of Bavaria"], ["Count von Einsiedel", "de", "hcc", "Kingdom of Saxony"],
-      ["Count von Münster", "de", "hcc", "Kingdom of Hanover"], ["Baron von Gagern", "nl", "hcc", "Kingdom of the Netherlands"], ["Count de Saint-Marsan", "it", "hcc", "Kingdom of Sardinia"],
-      ["Cardinal Consalvi", "va", "hcc", "Papal States"], ["Duke of Campochiaro", "it", "hcc", "Kingdom of Naples"], ["Federal Envoy of the Diet", "ch", "hcc", "Swiss Confederation"],
-      ["Prince Adam Czartoryski", "pl", "hcc", "Congress Poland"], ["John Quincy Adams", "us", "hcc", "United States"],
+    seats: rows("CC", [
+      ["President of the United States","us","cc","United States of America"],
+      ["President of Russia","ru","cc","Russian Federation"],
+      ["President of China","cn","cc","People's Republic of China"],
+      ["Prime Minister of the United Kingdom","gb","cc","United Kingdom"],
+      ["President of France","fr","cc","France"],
+      ["Chancellor of Germany","de","cc","Germany"],
+      ["Prime Minister of Pakistan","pk","cc","Pakistan"],
+      ["Prime Minister of Canada","ca","cc","Canada"],
+      ["Prime Minister of India","in","cc","India"],
+      ["President of Türkiye","tr","cc","Türkiye"],
+      ["Crown Prince of Saudi Arabia","sa","cc","Saudi Arabia"],
+      ["President of Iran","ir","cc","Iran"],
+      ["Prime Minister of Israel","il","cc","Israel"],
+      ["President of the State of Palestine","ps","cc","Palestine"],
+      ["President of Ukraine","ua","cc","Ukraine"],
+      ["Prime Minister of Japan","jp","cc","Japan"],
+      ["President of South Africa","za","cc","South Africa"],
+      ["President of Brazil","br","cc","Brazil"],
+      ["President of Egypt","eg","cc","Egypt"],
+      ["President of Nigeria","ng","cc","Nigeria"],
+      ["President of the European Commission","eu","cc","European Union"],
+      ["UN Secretary-General","un","cc","United Nations"],
+      ["NATO Secretary-General","nato","cc","North Atlantic Treaty Organization"],
+      ["Managing Director of the IMF","imf","cc","International Monetary Fund"],
+      ["Chairperson of the African Union Commission","african-union","cc","African Union"],
+      ["Secretary-General of the Arab League","arab-league","cc","League of Arab States"],
+      ["OIC Secretary-General","oic","cc","Organisation of Islamic Cooperation"],
+      ["Prosecutor of the ICC","icc","cc","International Criminal Court"],
+      ["President of the World Bank","wb","cc","World Bank"],
     ]),
   },
   {
@@ -188,7 +216,7 @@ const committeesDefault: Committee[] = [
     ] as const).map((n): Row => [n, "pk", "pna"])),
   },
   {
-    id: "UNHRC", title: "United Nations Human Rights Council", category: "Open Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
+    id: "UNHRC", title: "United Nations Human Rights Council", category: "Seniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
     blurb: "Country reviews, civil and political rights, and resolutions that must survive a vote.",
     overview: "The Human Rights Council reviews country situations and builds resolutions that protect civil, political and economic rights. Debate is evidence-led and formal.",
     topicA: TBC_A, topicB: TBC_B,
@@ -196,7 +224,7 @@ const committeesDefault: Committee[] = [
     seats: rows("UNHRC", [["Albania", "al"], ["Algeria", "dz"], ["Argentina", "ar"], ["Bangladesh", "bd"], ["Belgium", "be"], ["Benin", "bj"], ["Brazil", "br"], ["Bulgaria", "bg"], ["Burundi", "bi"], ["Chile", "cl"], ["China", "cn"], ["Colombia", "co"], ["Costa Rica", "cr"], ["Côte d'Ivoire", "ci"], ["Cuba", "cu"], ["Dominican Republic", "do"], ["Eritrea", "er"], ["Finland", "fi"], ["France", "fr"], ["Gambia", "gm"], ["Georgia", "ge"], ["Germany", "de"], ["Ghana", "gh"], ["India", "in"], ["Indonesia", "id"], ["Japan", "jp"]]),
   },
   {
-    id: "UNW", title: "UN Women", category: "Juniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
+    id: "UNW", title: "UN Women", category: "Seniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
     blurb: "Gender equality, education, work and safety, written into practical recommendations.",
     overview: "UN Women sets global standards on gender equality and the empowerment of women. Delegates draft practical recommendations on education, work and safety.",
     topicA: TBC_A, topicB: TBC_B,
@@ -204,7 +232,7 @@ const committeesDefault: Committee[] = [
     seats: rows("UNW", [["Bangladesh", "bd"], ["Belgium", "be"], ["Brazil", "br"], ["Canada", "ca"], ["China", "cn"], ["Colombia", "co"], ["Egypt", "eg"], ["Ethiopia", "et"], ["France", "fr"], ["Germany", "de"], ["Ghana", "gh"], ["India", "in"], ["Indonesia", "id"], ["Japan", "jp"], ["Kenya", "ke"], ["Mexico", "mx"], ["Morocco", "ma"], ["Nigeria", "ng"], ["Norway", "no"], ["Pakistan", "pk"], ["Philippines", "ph"], ["Rwanda", "rw"], ["Senegal", "sn"], ["South Africa", "za"], ["Sweden", "se"], ["Turkey", "tr"]]),
   },
   {
-    id: "FIFA", title: "Fédération Internationale de Football Association", category: "Open Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
+    id: "FIFA", title: "Fédération Internationale de Football Association", category: "Juniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
     blurb: "Twenty-six football nations debate competition rules, member eligibility and hosting.",
     overview: "The FIFA Congress governs world football. Delegates debate competition rules, member eligibility and the hosting of major tournaments, with the global game as the first interest.",
     topicA: TBC_A, topicB: TBC_B,
@@ -223,10 +251,10 @@ export const seatStats = (c: Committee) => ({
 });
 
 export const faqs: { q: string; a: string }[] = [
-  { q: "Who can register?", a: "Delegates aged 12–15 register in the Junior Category. Those aged 16–22 register in the Senior Category. WHO, PNA, UNHRC and FIFA are open to both age groups." },
+  { q: "Who can register?", a: "Juniors (ages 12–15) can register for WHO or FIFA. Seniors (ages 16–22) can register for UNSC, UNHRC, UN Women (UNW) or the Crisis Committee (CC). Both groups can register for the Pakistan National Assembly (PNA)." },
   { q: "When is my country or portfolio confirmed?", a: "Seats are first come, first served. A country or portfolio is held only after the Secretariat confirms payment. Until then, the seat stays open to other delegates." },
   { q: "How do I pay?", a: "After you submit the form, a payment page shows the QR code and account details, and the same link is emailed to you. Upload your receipt there. Quote your reference ID (MMUN-27-…) in every message." },
-  { q: "Can a school or university register a delegation?", a: "Yes. Delegations register exclusively via WhatsApp. Message the Secretariat with your institution name and expected delegation size to request the liaison pack." },
+  { q: "How many delegations can each campus send?", a: "Each campus may send up to two institutional delegations. There is no campus limit on individual or private delegates. Register institutional delegations exclusively through WhatsApp. Individual and private delegates can use the online form." },
   { q: "Where are the study guides?", a: "Study guides are marked “Coming Soon” on each committee and will be shared with every confirmed delegate." },
 ];
 
@@ -241,7 +269,7 @@ export const defaultContent = {
       { kicker: "2nd Edition", title: "MAARIF MUN", line: "29–31 January 2027" },
       { kicker: "The venue", title: "Hayatabad Campus, Peshawar", line: "Hosted by Pak-Turk Maarif International Schools & Colleges" },
       { kicker: "The opening gavel", title: "Three days of diplomacy, debate & resolution", line: "29 January 2027 · 09:00 PKT" },
-      { kicker: "Seven committees", title: "UNSC · WHO · HCC · PNA · UNHRC · UN Women · FIFA", line: "Juniors 12–15 · Seniors 16–22" },
+      { kicker: "Seven committees", title: "UNSC · WHO · CC · PNA · UNHRC · UNW · FIFA", line: "Juniors 12–15 · Seniors 16–22" },
       { kicker: "Registration open", title: "Take your seat in the Assembly", line: "First come, first served. Seats are held after payment." },
     ],
   },
@@ -262,14 +290,14 @@ export const defaultContent = {
     eligibilityLede: "Your age determines your category. The Secretariat confirms your seat based on your committee preferences, experience and available places.",
     experiencesTitle: "Four signature experiences",
     committeesTitle: "Seven committees",
-    committeesLede: "Seven committees, seven agendas. Choose a committee to read its brief and see which countries and portfolios are still open.",
+    committeesLede: "Juniors (12–15) can choose WHO or FIFA. Seniors (16–22) can choose UNSC, UNHRC, UNW or the Crisis Committee (CC). PNA is open to both groups.",
     scheduleTitle: "Three days, one campus",
     scheduleLede: "Committee sessions, an evening concert, the delegates' dinner and the awards ceremony.",
     advisersTitle: "Bringing a delegation?",
-    advisersLede: "Faculty advisers and university coordinators can register a whole delegation in four steps. The liaison pack covers registration, category placement, transport notes and the adviser schedule.",
+    advisersLede: "Each campus may send up to two delegations of seven members each. Register delegations exclusively through WhatsApp. Individual and private delegates can register online without a campus quota.",
     advisersCta: "Request the liaison pack",
     registerTitle: "Delegate registration",
-    registerLede: "Enter your age to see the committees available to you. Juniors are aged 12–15 and Seniors are aged 16–22. Choose an available country or portfolio. After you submit, you’ll see the payment details and receive them by email.",
+    registerLede: "Enter your age to see your committee options. PNA is open to both Juniors (12–15) and Seniors (16–22). After you submit, you’ll see the payment details and receive them by email.",
     contactTitle: "Speak to the Secretariat",
     contactLede: "Write to the leadership team for registration, delegation and payment questions. Each number opens a direct WhatsApp chat.",
     faqTitle: "Questions",

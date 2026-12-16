@@ -137,8 +137,8 @@ export default function Registration() {
         <SectionHead id="reg-title" title={f.observer ? "Observer registration" : texts.registerTitle} lede={f.observer ? "Attend committee debates as an audience member. Observers do not represent a country, speak in debate or vote." : texts.registerLede} />
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-teal-l p-5">
-          <p className="text-teal-d">Individuals can register as delegates or observers. <strong>Delegation registrations are handled exclusively via WhatsApp.</strong></p>
-          <a className="btn btn-teal" href={waLink(secretariat[0]?.wa ?? "", "Assalam o Alaikum. I would like to register a delegation for MAARIF MUN. Please share the liaison pack.")} target="_blank" rel="noopener noreferrer">
+          <p className="text-teal-d"><strong>Each campus may send up to two delegations via WhatsApp only.</strong> Individual and private delegates register here without a campus quota. Observers can also use this form.</p>
+          <a className="btn btn-teal" href={waLink(secretariat[0]?.wa ?? "", "Assalam o Alaikum. I would like to register for MAARIF MUN. Institution and campus: ___. Number of delegations (1 or 2): ___. Please share the liaison pack.")} target="_blank" rel="noopener noreferrer">
             <WhatsAppIcon /> Register a delegation on WhatsApp
           </a>
         </div>

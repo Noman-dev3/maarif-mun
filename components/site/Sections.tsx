@@ -54,7 +54,7 @@ export function Overview() {
 
 /* ───────────────────────── About: host, academic standard, eligibility, experiences */
 export function About() {
-  const { content: { texts, disciplines, categories, openCategoryNote, experiences, sections } } = useSite();
+  const { content: { texts, disciplines, categories, committees, openCategoryNote, experiences, sections } } = useSite();
   if (!sections.about && !sections.eligibility && !sections.experiences) return null;
   return (
     <section className="bg-white py-24 md:py-32" aria-labelledby="host-title">
@@ -92,13 +92,14 @@ export function About() {
               </div>
               <p className="mt-5 text-[15px] leading-relaxed text-slate">{c.text}</p>
               <dl className="mt-6 space-y-3 border-t border-line pt-5 text-[15px]">
-                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Committees</dt><dd>{c.committees}</dd></div>
-                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Delegation</dt><dd>{c.delegation}</dd></div>
+                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Committees</dt><dd>{committees.filter((item) => item.category === c.id).map((item) => item.id === "CC" ? "Crisis Committee (CC)" : item.id).join(" · ")}</dd></div>
+                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Seat format</dt><dd>{c.delegation}</dd></div>
               </dl>
             </article>
           ))}
         </div>
         <p className="mt-5 rounded-xl bg-teal-l px-5 py-4 text-[15px] text-teal-d">{openCategoryNote}</p>
+        <p className="mt-4 text-[15px] text-slate">Each campus may send up to two institutional delegations. This limit does not apply to individual or private delegates.</p>
       </div>}
 
       {sections.experiences && <div className="wrap mt-24 md:mt-32">
