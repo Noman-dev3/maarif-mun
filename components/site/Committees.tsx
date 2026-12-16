@@ -40,7 +40,7 @@ function Matrix({ c }: { c: Committee }) {
   const [openOnly, setOpenOnly] = useState(false);
   const seats = openOnly ? c.seats.filter((s) => (s.status ?? "available") === "available") : c.seats;
   const st = seatStats(c);
-  const noun = c.id === "PNA" ? "portfolio" : c.id === "HCC" ? "cabinet seat" : "country";
+  const noun = c.id === "PNA" ? "portfolio" : ["CC", "HCC"].includes(c.id) ? "cabinet seat" : "country";
   return (
     <div className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
