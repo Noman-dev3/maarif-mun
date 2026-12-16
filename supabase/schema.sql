@@ -21,6 +21,7 @@ create table public.registrations (
   status text not null default 'pending_payment' check (status in ('pending_payment','proof_submitted','paid','rejected','expired','cancelled')),
   hold_expires_at timestamptz, amount numeric, currency text default 'PKR', access_token_hash text not null, resend_token_hash text,
   proof_path text, proof_submitted_at timestamptz, payment_note text, verified_at timestamptz, verified_by uuid,
+  confirmation_source text check (confirmation_source in ('cash','whatsapp','upload')),
   admin_notes text, ip_hash text, email_log jsonb not null default '[]');
 create table public.seat_overrides (committee text not null, seat text not null, status text not null check (status in ('available','pending','taken')), note text, updated_at timestamptz not null default now(), updated_by uuid, primary key (committee, seat));
 create table public.audit_log (id bigint generated always as identity primary key, at timestamptz not null default now(), actor uuid, actor_email text, action text not null, entity text not null, entity_id text, details jsonb);
@@ -194,7 +195,7 @@ revoke all on public.admins, public.audit_log, public.registrations, public.cont
 revoke all on public.secrets from authenticated;
 revoke all on public.registrations from authenticated;
 grant select, delete on public.registrations to authenticated;
-grant update (status, admin_notes, verified_at, verified_by, hold_expires_at) on public.registrations to authenticated;
+grant update (status, admin_notes, verified_at, verified_by, confirmation_source, hold_expires_at) on public.registrations to authenticated;
 revoke insert, update, delete, truncate, references, trigger on public.site_content, public.public_settings from anon;
 grant select on public.site_content, public.public_settings to anon, authenticated;
 

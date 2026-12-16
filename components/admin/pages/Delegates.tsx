@@ -16,14 +16,17 @@ function WhatsAppNumber({ value }: { value: string }) {
     onClick={event => event.stopPropagation()}>{value}</a>;
 }
 
+const sources = { cash: "Cash", whatsapp: "WhatsApp receipt", upload: "Website upload" } as const;
+type Source = keyof typeof sources;
+
 const csvCell = (v: unknown) => {
   const value = String(v ?? "").replace(/"/g, '""');
   return `"${/^\s*[=+@-]/.test(value) ? "'" : ""}${value}"`;
 };
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
-  const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
-  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
+  const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes"];
+  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
   const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -90,7 +93,7 @@ export default function Delegates({ param }: { param?: string }) {
           {!rows.length && <Empty title={loading ? "Loading…" : "No delegates match"} text={loading ? undefined : "Try clearing the filters."} />}
         </div>
       </Card>
-      <Detail reg={open} onClose={() => go("delegates", status ? `status:${status}` : undefined)} />
+      <Detail key={open?.id} reg={open} onClose={() => go("delegates", status ? `status:${status}` : undefined)} />
     </>
   );
 }
@@ -103,6 +106,8 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
   const [busy, setBusy] = useState("");
   const [reject, setReject] = useState(false);
   const [reason, setReason] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [source, setSource] = useState<Source | "">("");
   const [mail, setMail] = useState(true);
 
   useEffect(() => {
@@ -118,6 +123,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
 
   if (!reg) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
   const st = effectiveStatus(reg);
+  const payable = st === "pending_payment" || st === "proof_submitted";
   const act = async (action: string, extra: Record<string, unknown> = {}, okText = "Done") => {
     setBusy(action);
     const r = await callFn<{ email?: { ok: boolean; error?: string; skipped?: boolean } }>("admin", { action, id: reg.id, ...extra }, { auth: true });
@@ -140,7 +146,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
       <div className="space-y-6 p-6">
         {can("admin") && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-mist p-3">
-            {st !== "paid" && <Btn variant="primary" disabled={!!busy} onClick={() => act("verify", { sendEmail: mail }, "Payment verified — seat confirmed")}><Icon name="check" className="h-4 w-4" />{busy === "verify" ? "Verifying…" : "Verify payment"}</Btn>}
+            {payable && <Btn variant="primary" disabled={!!busy} onClick={() => { setSource(""); setConfirm(true); }}><Icon name="check" className="h-4 w-4" />Confirm payment</Btn>}
             {st !== "rejected" && st !== "paid" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
             {(st === "expired" || st === "rejected") && <Btn variant="line" disabled={!!busy} onClick={() => act("reopen", { hours: settings.holdHours }, "Seat hold reopened")}><Icon name="refresh" className="h-4 w-4" />Reopen hold</Btn>}
             <Select className="!h-10 !w-auto" defaultValue="" aria-label="Resend email" onChange={(e) => { const t = e.target.value; e.target.value = ""; if (t) void act("resend", { template: t }, "Email sent"); }}>
@@ -157,6 +163,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {st === "pending_payment" && row("Seat held until", fmtDate(reg.hold_expires_at))}
             {row("Receipt uploaded", fmtDate(reg.proof_submitted_at))}
             {reg.payment_note && row("Delegate note", reg.payment_note)}
+            {reg.confirmation_source && row("Confirmed via", sources[reg.confirmation_source])}
             {reg.verified_at && row("Verified", fmtDate(reg.verified_at))}
           </dl>
           {proof && (
@@ -202,6 +209,28 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           ) : <p className="text-sm text-mute">No emails yet.</p>}
         </section>
       </div>
+
+      <Modal open={confirm && payable && can("admin")} onClose={() => !busy && setConfirm(false)} title="Confirm payment">
+        <p className="font-semibold">{reg.full_name} · {reg.ref}</p>
+        <p className="mt-1 text-sm">{reg.committee === "Observer" ? "Observer" : reg.committee + " · " + reg.seat} · {reg.amount != null ? money(Number(reg.amount), reg.currency ?? "PKR") : "Amount not set"}</p>
+        <label className="mt-4 block text-sm font-medium">Payment confirmation source
+          <Select value={source} disabled={!!busy} onChange={e => setSource(e.target.value as Source | "")} className="mt-1 w-full">
+            <option value="">Select a source</option>
+            <option value="cash">Cash</option>
+            <option value="whatsapp">WhatsApp receipt</option>
+            {reg.proof_path && <option value="upload">Website upload</option>}
+          </Select>
+        </label>
+        <p className="mt-3 text-sm text-slate">{source === "cash" ? "Confirm only after collecting the full fee." : source ? "Check that the full amount reached the account before confirming." : "Cash and WhatsApp payments do not require a website upload."}</p>
+        <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={mail} disabled={!!busy} onChange={e => setMail(e.target.checked)} />Send confirmation email</label>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Btn disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</Btn>
+          <Btn variant="primary" disabled={!source || !!busy} onClick={async () => {
+            await act("verify", { source, sendEmail: mail }, "Payment recorded and registration confirmed");
+            setConfirm(false);
+          }}>{busy === "verify" ? "Confirming…" : "Mark paid & confirm"}</Btn>
+        </div>
+      </Modal>
 
       <Modal open={reject} onClose={() => setReject(false)} title="Reject this registration?">
         <p className="text-sm text-slate">The seat is released immediately. {mail ? "The delegate receives the “payment not verified” email with your reason." : ""}</p>
