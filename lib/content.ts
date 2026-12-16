@@ -40,8 +40,8 @@ export const categories = [
     range: "Ages 12–15",
     big: "12–15",
     programme: "Ages 12–15",
-    text: "Juniors can choose WHO or FIFA. They may also apply for a portfolio in PNA.",
-    committees: "WHO · FIFA",
+    text: "Juniors can choose WHO, FIFA or UN Women (UNW). They may also apply for a portfolio in PNA.",
+    committees: "WHO · FIFA · UNW",
     delegation: "Single Delegation",
   },
   {
@@ -50,8 +50,8 @@ export const categories = [
     range: "Ages 16–22",
     big: "16–22",
     programme: "Ages 16–22",
-    text: "Seniors can choose UNSC, UNHRC, UN Women or the Crisis Committee. They may also apply for a portfolio in PNA.",
-    committees: "UNSC · UNHRC · UNW · Crisis Committee (CC)",
+    text: "Seniors can choose UNSC, UNHRC or the Crisis Committee (CC). They may also apply for a portfolio in PNA.",
+    committees: "UNSC · UNHRC · Crisis Committee (CC)",
     delegation: "Single Delegation · Dual Delegation · Crisis Cabinet",
   },
 ];
@@ -224,7 +224,7 @@ const committeesDefault: Committee[] = [
     seats: rows("UNHRC", [["Albania", "al"], ["Algeria", "dz"], ["Argentina", "ar"], ["Bangladesh", "bd"], ["Belgium", "be"], ["Benin", "bj"], ["Brazil", "br"], ["Bulgaria", "bg"], ["Burundi", "bi"], ["Chile", "cl"], ["China", "cn"], ["Colombia", "co"], ["Costa Rica", "cr"], ["Côte d'Ivoire", "ci"], ["Cuba", "cu"], ["Dominican Republic", "do"], ["Eritrea", "er"], ["Finland", "fi"], ["France", "fr"], ["Gambia", "gm"], ["Georgia", "ge"], ["Germany", "de"], ["Ghana", "gh"], ["India", "in"], ["Indonesia", "id"], ["Japan", "jp"]]),
   },
   {
-    id: "UNW", title: "UN Women", category: "Seniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
+    id: "UNW", title: "UN Women", category: "Juniors Category", delegation: "Single Delegation", language: "English", guide: "Coming Soon",
     blurb: "Gender equality, education, work and safety, written into practical recommendations.",
     overview: "UN Women sets global standards on gender equality and the empowerment of women. Delegates draft practical recommendations on education, work and safety.",
     topicA: TBC_A, topicB: TBC_B,
@@ -251,7 +251,7 @@ export const seatStats = (c: Committee) => ({
 });
 
 export const faqs: { q: string; a: string }[] = [
-  { q: "Who can register?", a: "Juniors (ages 12–15) can register for WHO or FIFA. Seniors (ages 16–22) can register for UNSC, UNHRC, UN Women (UNW) or the Crisis Committee (CC). Both groups can register for the Pakistan National Assembly (PNA)." },
+  { q: "Who can register?", a: "Juniors (ages 12–15) can register for WHO, FIFA or UN Women (UNW). Seniors (ages 16–22) can register for UNSC, UNHRC or the Crisis Committee (CC). Both groups can register for the Pakistan National Assembly (PNA)." },
   { q: "When is my country or portfolio confirmed?", a: "Seats are first come, first served. A country or portfolio is held only after the Secretariat confirms payment. Until then, the seat stays open to other delegates." },
   { q: "How do I pay?", a: "After you submit the form, a payment page shows the QR code and account details, and the same link is emailed to you. Upload your receipt there. Quote your reference ID (MMUN-27-…) in every message." },
   { q: "How many delegations can each campus send?", a: "Each campus may send up to two institutional delegations. There is no campus limit on individual or private delegates. Register institutional delegations exclusively through WhatsApp. Individual and private delegates can use the online form." },
@@ -290,7 +290,7 @@ export const defaultContent = {
     eligibilityLede: "Your age determines your category. The Secretariat confirms your seat based on your committee preferences, experience and available places.",
     experiencesTitle: "Four signature experiences",
     committeesTitle: "Seven committees",
-    committeesLede: "Juniors (12–15) can choose WHO or FIFA. Seniors (16–22) can choose UNSC, UNHRC, UNW or the Crisis Committee (CC). PNA is open to both groups.",
+    committeesLede: "Juniors (12–15) can choose WHO, FIFA or UN Women (UNW). Seniors (16–22) can choose UNSC, UNHRC or the Crisis Committee (CC). PNA is open to both groups.",
     scheduleTitle: "Three days, one campus",
     scheduleLede: "Committee sessions, an evening concert, the delegates' dinner and the awards ceremony.",
     advisersTitle: "Bringing a delegation?",
