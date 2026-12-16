@@ -127,8 +127,8 @@ export const statusNote: Record<SeatStatus, string> = {
   taken: "Allocated and paid",
 };
 
-type Row = [name: string, flag: string, custom?: "pna" | "hcc", state?: string];
-export type Seat = { name: string; flag: string; custom?: "pna" | "hcc"; state?: string; status?: SeatStatus };
+type Row = [name: string, flag: string, custom?: "pna" | "cc" | "hcc", state?: string];
+export type Seat = { name: string; flag: string; custom?: "pna" | "cc" | "hcc"; state?: string; status?: SeatStatus };
 export type Committee = {
   id: string; title: string; category: string; delegation: string; language: string;
   guide: string; guideUrl?: string; blurb: string; overview: string; topicA: string; topicB: string; profile: string; seats: Seat[];
