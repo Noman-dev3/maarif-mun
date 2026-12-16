@@ -53,7 +53,7 @@ export default function Header() {
         </div>
       </header>
       {open && (
-        <div id="mobile-menu" className="fixed inset-0 z-[70] flex flex-col bg-white text-ink md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <div id="mobile-menu" className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-white text-ink lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="wrap flex h-[68px] items-center justify-between border-b border-line">
             <span className="flex items-center gap-3"><Logo size={34} /><span className="font-semibold">MAARIF MUN</span></span>
             <button type="button" className="font-medium" onClick={() => setOpen(false)}>Close</button>
