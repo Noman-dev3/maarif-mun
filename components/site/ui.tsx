@@ -25,8 +25,21 @@ export function Knot({ size = 48, className = "" }: { size?: number | string; cl
 }
 
 export function Flag({ code, label }: { code: string; label: string }) {
+  const normalized = code.trim().toLowerCase();
+  const valid = /^[a-z]{2}(?:-[a-z]{2,3})?$/.test(normalized);
+  const fallback = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 21"><rect width="28" height="21" rx="2" fill="#e2e8f0"/><circle cx="14" cy="10.5" r="7" fill="none" stroke="#64748b"/><path d="M7 10.5h14M14 3.5v14" stroke="#64748b"/></svg>');
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="flag" src={`${ASSET}/flags-ui/${code}.svg`} alt={`Flag: ${label}`} loading="lazy" decoding="async" width={28} height={21} />;
+  return <img key={normalized} className="flag" src={valid ? `${ASSET}/flags-ui/${normalized}.svg` : fallback} alt={`Flag: ${label || normalized}`} loading="lazy" decoding="async" width={28} height={21} onError={(e) => {
+    const img = e.currentTarget;
+    if (img.dataset.fallbackStage === "done") return;
+    if (img.dataset.fallbackStage === "cdn" || !valid) {
+      img.dataset.fallbackStage = "done";
+      img.src = fallback;
+    } else {
+      img.dataset.fallbackStage = "cdn";
+      img.src = `https://flagcdn.com/${normalized}.svg`;
+    }
+  }} />;
 }
 
 const subscribe = (cb: () => void) => {
