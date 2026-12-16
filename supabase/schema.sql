@@ -18,7 +18,7 @@ create table public.registrations (
   category text not null, reg_type text not null, committee text not null, seat text not null,
   experience text check (char_length(experience) <= 2000),
   status text not null default 'pending_payment' check (status in ('pending_payment','proof_submitted','paid','rejected','expired','cancelled')),
-  hold_expires_at timestamptz, amount numeric, currency text default 'PKR', access_token_hash text not null,
+  hold_expires_at timestamptz, amount numeric, currency text default 'PKR', access_token_hash text not null, resend_token_hash text,
   proof_path text, proof_submitted_at timestamptz, payment_note text, verified_at timestamptz, verified_by uuid,
   admin_notes text, ip_hash text, email_log jsonb not null default '[]');
 create table public.seat_overrides (committee text not null, seat text not null, status text not null check (status in ('available','pending','taken')), note text, updated_at timestamptz not null default now(), updated_by uuid, primary key (committee, seat));
@@ -222,5 +222,3 @@ language sql stable security definer set search_path = '' as $$
   left join public.secrets s on s.name = n.name
   where public.is_admin('owner');
 $$;
-
--- ───────── one registration per email: run migrations/20261216120000_one_registration_per_email.sql as well (email_key, email_codes and their functions)

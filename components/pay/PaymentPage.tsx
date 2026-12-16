@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useSite } from "@/lib/site";
+import { useSite, type PublicSettings } from "@/lib/site";
 import { callFn, publicFile } from "@/lib/supabase";
 import { CopyButton, Logo, waLink, WhatsAppIcon } from "@/components/site/ui";
 
 type Reg = {
+  paymentDetails?: Pick<PublicSettings, "instructions" | "accounts" | "qrUrl"> | null;
   ref: string; name: string; committee: string; seat: string; regType: string; institution: string;
   status: "pending_payment" | "proof_submitted" | "paid" | "rejected" | "expired" | "cancelled";
   amount: number | null; currency: string | null; holdUntil: string | null; proofSubmittedAt: string | null;
@@ -27,8 +28,11 @@ function readLink() {
   // Registration links keep the credentials together in the fragment. Tracking
   // parameters in the query must not hide them. Also accept older query links.
   const fragment = window.location.hash.slice(1);
-  const params = new URLSearchParams(fragment);
-  return params.has("ref") || params.has("t") ? fragment : window.location.search;
+  const params = new URLSearchParams(fragment.replace(/&amp;t=/g, "&t="));
+  const query = new URLSearchParams(window.location.search);
+  const ref = params.get("ref") || query.get("ref") || "";
+  const t = params.get("t") || query.get("t") || "";
+  return new URLSearchParams({ ref, t }).toString();
 }
 
 function HoldTimer({ until }: { until: string }) {
@@ -69,7 +73,7 @@ function PaymentView({ link }: { link: string | null }) {
   const load = useCallback(async () => {
     if (!ref || !token) return;
     const r = await callFn<Reg>("payment", { ref, token });
-    setResult(r.ok ? r : { error: r.error });
+    setResult(r.ok ? r : { error: r.error || "Could not load your payment. Please try again." });
   }, [ref, token]);
 
   useEffect(() => {
@@ -100,6 +104,10 @@ function PaymentView({ link }: { link: string | null }) {
   };
 
   const sg = secretariat[0];
+  const details = reg?.paymentDetails;
+  const accounts = (Array.isArray(details?.accounts) && details.accounts.length ? details.accounts : settings.accounts)
+    .filter(a => a && (a.number || a.iban));
+  const qr = details?.qrUrl || settings.qrUrl;
   const observer = reg?.committee === "Observer";
   const amount = reg && reg.amount != null ? `${reg.currency ?? settings.currency} ${Number(reg.amount).toLocaleString("en-US")}` : null;
 
@@ -157,7 +165,7 @@ function PaymentView({ link }: { link: string | null }) {
                 <section className="rounded-3xl bg-white p-6 md:p-9" aria-labelledby="pay-title">
                   <p className="text-sm font-medium text-teal">Step 2 of 4</p>
                   <h1 id="pay-title" className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">Complete your payment</h1>
-                  <p className="mt-3 text-slate">{settings.instructions}</p>
+                  <p className="mt-3 text-slate">{details?.instructions || settings.instructions}</p>
 
                   <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-mist p-5">
                     <div><p className="text-sm text-mute">Amount</p><p className="tnum text-2xl font-semibold tracking-tight">{amount ?? "As advised by the Secretariat"}</p></div>
@@ -165,21 +173,28 @@ function PaymentView({ link }: { link: string | null }) {
                     {reg.status === "pending_payment" && reg.holdUntil && <div><p className="text-sm text-mute">Seat held for</p><p className="text-lg font-semibold text-[#8a6418]"><HoldTimer until={reg.holdUntil} /></p></div>}
                   </div>
 
+                  {!accounts.length && !qr && (
+                    <div role="alert" className="mt-6 rounded-xl bg-mist p-5">
+                      <p>Bank details couldn’t load. Please retry before transferring funds.</p>
+                      <button type="button" className="mt-3 font-semibold text-teal underline" onClick={() => { setResult(null); void load(); }}>Reload payment details</button>
+                      {sg?.wa && <a className="mt-3 block text-teal underline" href={waLink(sg.wa, "I need help loading the payment details.")}>Contact the Secretariat</a>}
+                    </div>
+                  )}
                   <div className="mt-7 grid gap-6 sm:grid-cols-[200px_minmax(0,1fr)]">
-                    {settings.qrUrl ? (
+                    {qr ? (
                       <figure className="rounded-2xl border border-line p-3 text-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={publicFile(settings.qrUrl)} alt="Payment QR code" className="mx-auto aspect-square w-full rounded-lg object-contain" />
+                        <img src={publicFile(qr)} alt="Payment QR code" className="mx-auto aspect-square w-full rounded-lg object-contain" />
                         <figcaption className="mt-2 text-xs text-mute">Scan to pay</figcaption>
                       </figure>
                     ) : null}
-                    <ul className={`space-y-3 ${settings.qrUrl ? "" : "sm:col-span-2"}`}>
-                      {settings.accounts.map((a, i) => (
+                    <ul className={`space-y-3 ${qr ? "" : "sm:col-span-2"}`}>
+                      {accounts.map((a, i) => (
                         <li key={i} className="rounded-2xl border border-line p-4">
                           <p className="text-sm font-semibold text-teal">{a.label}</p>
                           <dl className="mt-2 space-y-1.5 text-[15px]">
                             {([["Bank / service", a.bank], ["Account title", a.title], ["Account number", a.number], ["IBAN", a.iban ?? ""]] as const).filter(([, v]) => v).map(([k, v]) => (
-                              <div key={k} className="flex flex-wrap items-center justify-between gap-2"><dt className="text-mute">{k}</dt><dd className="flex items-center gap-2 font-medium"><span className="tnum">{v}</span>{k !== "Bank / service" && <CopyButton value={v} className="rounded-full border border-line px-2.5 py-0.5 text-xs" />}</dd></div>
+                              <div key={k} className="flex flex-wrap items-center justify-between gap-2"><dt className="text-mute">{k}</dt><dd className="flex min-w-0 flex-wrap items-center gap-2 font-medium"><span className="tnum break-all">{v}</span>{k !== "Bank / service" && <CopyButton value={v} className="rounded-full border border-line px-2.5 py-0.5 text-xs" />}</dd></div>
                             ))}
                           </dl>
                         </li>

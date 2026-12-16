@@ -6,8 +6,11 @@ const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg",
 async function authorise(ref: string, token: string) {
   if (!ref || ref.length > 128 || !/^[a-f0-9]{64}$/.test(token)) return null;
   const db = service();
-  const { data } = await db.from("registrations").select(`${REG_COLUMNS}, access_token_hash, proof_submitted_at, created_at`).eq("ref", ref).maybeSingle();
-  if (!data || !safeEqual(data.access_token_hash, await sha256(token))) return null;
+  const { data } = await db.from("registrations").select(`${REG_COLUMNS}, access_token_hash, resend_token_hash, proof_submitted_at, created_at`).eq("ref", ref).maybeSingle();
+  if (!data) return null;
+  const digest = await sha256(token);
+  if (!safeEqual(data.access_token_hash, digest) &&
+      !(data.resend_token_hash && safeEqual(data.resend_token_hash, digest))) return null;
   return { db, reg: data as Reg & { access_token_hash: string; proof_submitted_at: string | null; created_at: string } };
 }
 
@@ -24,9 +27,18 @@ Deno.serve(async (req) => {
     await a.db.rpc("expire_holds");
     const { data: r } = await a.db.from("registrations").select("status").eq("id", a.reg.id).single();
     const g = a.reg;
+    const status = r?.status ?? g.status;
+    let paymentDetails = null;
+    if (status === "pending_payment" || status === "proof_submitted") {
+      const { data: settings } = await a.db.from("public_settings").select("data").eq("id", "main").single();
+      const info = settings?.data;
+      if (info) paymentDetails = {
+        instructions: info.instructions ?? "", accounts: info.accounts ?? [], qrUrl: info.qrUrl ?? "",
+      };
+    }
     return json({
-      ok: true, ref: g.ref, name: g.full_name, committee: g.committee, seat: g.seat, category: g.category, regType: g.reg_type,
-      institution: g.institution, status: r?.status ?? g.status, amount: g.amount, currency: g.currency, holdUntil: g.hold_expires_at,
+      paymentDetails, ok: true, ref: g.ref, name: g.full_name, committee: g.committee, seat: g.seat, category: g.category, regType: g.reg_type,
+      institution: g.institution, status, amount: g.amount, currency: g.currency, holdUntil: g.hold_expires_at,
       proofSubmittedAt: g.proof_submitted_at, createdAt: g.created_at,
     });
   }

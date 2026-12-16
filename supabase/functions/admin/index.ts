@@ -1,6 +1,6 @@
 // Admin actions. Requires a signed-in admin with MFA (checked by is_admin(), which requires aal2).
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service } from "../_shared/core.ts";
+import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 const NEED: Record<string, "admin" | "owner"> = {
   verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
@@ -62,7 +62,20 @@ Deno.serve(async (req) => {
       if (!r) return fail("Registration not found", 404);
       const t = String(b.template ?? "");
       if (!["received", "confirmed", "rejected"].includes(t)) return fail("Unknown template");
-      return json({ ok: true, email: await sendTemplate(db, r, t, { reason: String(b.reason ?? ""), paymentLink: "" }) });
+      let paymentLink = "";
+      if (t === "received") {
+        if (!["pending_payment", "proof_submitted"].includes(r.status) ||
+            (r.status === "pending_payment" && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
+          return fail("Only active registrations awaiting payment or verification can receive a payment link.", 409);
+        }
+        // Keep the original registration link valid. Only the latest resend is active.
+        const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), v => v.toString(16).padStart(2, "0")).join("");
+        const { data: saved, error } = await db.from("registrations")
+          .update({ resend_token_hash: await sha256(token) }).eq("id", r.id).eq("status", r.status).select("id").maybeSingle();
+        if (error || !saved) return fail("Could not prepare a payment link. Refresh and try again.", 409);
+        paymentLink = `https://maarifmun.org/pay#ref=${encodeURIComponent(r.ref)}&t=${token}`;
+      }
+      return json({ ok: true, email: await sendTemplate(db, r, t, { reason: String(b.reason ?? ""), paymentLink }) });
     }
     case "test-email": {
       const to = String(b.to ?? "");
