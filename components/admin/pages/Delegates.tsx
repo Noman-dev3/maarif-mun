@@ -2,10 +2,19 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useMemo, useState } from "react";
+import { normalisePhone } from "@/supabase/functions/_shared/validate";
 import { callFn, supabase } from "@/lib/supabase";
 import { useData, type Registration } from "../data";
 import { go } from "../nav";
 import { Badge, Btn, Card, Drawer, Empty, fmtDate, Icon, Input, Modal, money, PageHead, Select, STATUS, Textarea, useToast } from "../ui";
+
+function WhatsAppNumber({ value }: { value: string }) {
+  const digits = (normalisePhone(value) || value).replace(/\D/g, "");
+  if (!/^[1-9]\d{9,14}$/.test(digits)) return <span>{value || "—"}</span>;
+  return <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer"
+    className="whitespace-nowrap font-medium text-teal-d hover:underline"
+    onClick={event => event.stopPropagation()}>{value}</a>;
+}
 
 const csvCell = (v: unknown) => {
   const value = String(v ?? "").replace(/"/g, '""');
@@ -39,9 +48,11 @@ export default function Delegates({ param }: { param?: string }) {
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
+    const phone = /^[+\d ().-]+$/.test(t) ? (normalisePhone(t) || t).replace(/\D/g, "") : "";
     const list = regs.filter((r) =>
       (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee) &&
-      (!t || [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee].some((v) => v.toLowerCase().includes(t))));
+      (!t || (phone && (normalisePhone(r.whatsapp) || r.whatsapp).replace(/\D/g, "").includes(phone)) ||
+        [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee].some((v) => v.toLowerCase().includes(t))));
     return [...list].sort((a, b) => sort === "name" ? a.full_name.localeCompare(b.full_name) : sort === "old" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
   }, [regs, q, status, committee, sort, effectiveStatus]);
 
@@ -51,7 +62,7 @@ export default function Delegates({ param }: { param?: string }) {
         actions={<Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
-          <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, email, reference, school…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
+          <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, WhatsApp, email, reference…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
           <Select value={committee} onChange={(e) => setCommittee(e.target.value)} aria-label="Committee"><option value="">All committees</option><option value="Observer">Observers</option>{content.committees.map((c) => <option key={c.id}>{c.id}</option>)}</Select>
           <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option></Select>
@@ -64,7 +75,9 @@ export default function Delegates({ param }: { param?: string }) {
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
                 <tr key={r.id} onClick={() => go("delegates", r.ref)} className="cursor-pointer hover:bg-mist/70">
-                  <td className="px-4 py-3"><p className="font-semibold">{r.full_name}</p><p className="text-[12px] text-mute">{r.ref} · {r.email}</p></td>
+                  <td className="px-4 py-3"><p className="font-semibold">{r.full_name}</p><p className="text-[12px] text-mute">{r.ref} · {r.email}</p>
+                    <p className="mt-0.5 text-[13px]"><span className="text-mute">WhatsApp </span><WhatsAppNumber value={r.whatsapp} /></p>
+                  </td>
                   <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.seat}</p></td>
                   <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.reg_type}</p></td>
                   <td className="tnum px-4 py-3">{r.amount ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
@@ -121,7 +134,6 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
     if (error) toast(error.message, "err"); else { toast("Notes saved"); await reload(); }
   };
   const row = (k: string, v: React.ReactNode) => <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-3 py-2 text-[14px]"><dt className="text-mute">{k}</dt><dd className="font-medium">{v || "—"}</dd></div>;
-  const wa = reg.whatsapp.replace(/\D/g, "");
 
   return (
     <Drawer open onClose={onClose} wide title={<div className="flex flex-wrap items-center gap-3"><span className="truncate text-lg font-semibold">{reg.full_name}</span><Badge status={st} /><span className="tnum text-sm text-mute">{reg.ref}</span></div>}>
@@ -159,7 +171,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Delegate</p>
           <dl className="divide-y divide-line">
             {row("Email", <a className="text-teal" href={`mailto:${reg.email}`}>{reg.email}</a>)}
-            {row("WhatsApp", <a className="text-teal" href={`https://wa.me/${wa.startsWith("0") ? "92" + wa.slice(1) : wa}`} target="_blank" rel="noopener noreferrer">{reg.whatsapp}</a>)}
+            {row("WhatsApp", <WhatsAppNumber value={reg.whatsapp} />)}
             {row("Institution", reg.institution)}
             {reg.maarif_student_number && row("Maarif student registration number", reg.maarif_student_number)}
             {row("Policies accepted", reg.policies_accepted_at ? new Date(reg.policies_accepted_at).toLocaleString("en-GB") : "No acknowledgement recorded")}
