@@ -24,8 +24,24 @@ export function Knot({ size = 48, className = "" }: { size?: number | string; cl
   );
 }
 
+const organisationBadges: Record<string, string> = {
+  nato: "NATO", imf: "IMF", "au-org": "AU", un: "UN", eu: "EU",
+  wb: "WB", who: "WHO", "arab-league": "LAS", oic: "OIC", icc: "ICC",
+};
+const organisationAliases: Record<string, string> = {
+  "african-union": "au-org", auc: "au-org", "world-bank": "wb",
+  "united-nations": "un", "european-union": "eu", "league-of-arab-states": "arab-league",
+};
 export function Flag({ code, label }: { code: string; label: string }) {
-  const normalized = code.trim().toLowerCase();
+  const raw = code.trim().toLowerCase();
+  const normalized = organisationAliases[raw] || raw;
+  const badge = Object.prototype.hasOwnProperty.call(organisationBadges, normalized) ? organisationBadges[normalized] : undefined;
+  if (badge && normalized !== "un" && normalized !== "eu") {
+    return <svg className="flag" viewBox="0 0 64 48" role="img" aria-label={label || badge} width={28} height={21}>
+      <rect width="64" height="48" rx="4" fill={normalized === "au-org" || normalized === "oic" || normalized === "arab-league" ? "#176b46" : "#174477"} />
+      {normalized === "nato" ? <g stroke="white" fill="none"><circle cx="32" cy="24" r="13" strokeWidth="1.5"/><path d="M32 3L36 20L53 24L36 28L32 45L28 28L11 24L28 20Z" fill="white"/><path d="M32 3V45M11 24H53" stroke="#174477"/></g> : <text x="32" y="30" textAnchor="middle" fontSize="18" fontWeight="700" fontFamily="Arial,sans-serif" fill="white">{badge}</text>}
+    </svg>;
+  }
   const valid = /^[a-z]{2}(?:-[a-z]{2,3})?$/.test(normalized);
   const fallback = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 21"><rect width="28" height="21" rx="2" fill="#e2e8f0"/><circle cx="14" cy="10.5" r="7" fill="none" stroke="#64748b"/><path d="M7 10.5h14M14 3.5v14" stroke="#64748b"/></svg>');
   // eslint-disable-next-line @next/next/no-img-element
