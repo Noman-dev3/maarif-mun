@@ -97,16 +97,6 @@ Deno.serve(async (req) => {
     if (ov && ov.status !== "available") return fail(`${f.seat} is no longer available. Please choose another seat.`, 409, "seat_taken");
   }
 
-  // One active registration per inbox. Expired, rejected and cancelled ones do not count, so those delegates can try again.
-  const duplicate = () => fail("This email is already registered. Use the private link in your registration email, or contact the Secretariat.", 409, "email_taken");
-  const active = ["pending_payment", "proof_submitted", "paid"];
-  const [byKey, byEmail] = await Promise.all([
-    db.from("registrations").select("id").eq("email_key", key).in("status", active).limit(1),
-    db.from("registrations").select("id").eq("email", f.email).in("status", active).limit(1),
-  ]);
-  if (byKey.error || byEmail.error) { console.error(byKey.error ?? byEmail.error); return fail("Please retry later.", 503); }
-  if (byKey.data.length || byEmail.data.length) return duplicate();
-
   // Nothing is saved and no seat is held until the visitor enters the code sent to their inbox.
   const codeHash = (code: string) => sha256(`${key}|${code}|${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`);
   const emailCode = clean(body.emailCode, 12).replace(/\s/g, "");
@@ -133,7 +123,7 @@ Deno.serve(async (req) => {
   if (codeError) { console.error(codeError); return fail("Please retry later.", 503); }
   if (verdict !== "ok") return fail(
     verdict === "wrong" ? "That code is not correct. Check the latest email and try again."
-      : verdict === "locked" ? "Too many wrong attempts. Request a new code." : "That code has expired. Request a new code.", 400, "verify_email");
+      : verdict === "locked" ? "Too many wrong attempts. Request a new code." : "That code has expired or was already used. Request a new code.", 400, "verify_email");
 
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const token = [...tokenBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -162,12 +152,9 @@ Deno.serve(async (req) => {
     if (!error) { reg = row as Reg; break; }
     if (error.code === "23505" && error.message.includes("registrations_active_seat"))
       return fail(`${f.seat} was just taken by another delegate. Please choose another seat.`, 409, "seat_taken");
-    if (error.code === "23505" && error.message.includes("registrations_active_email")) return duplicate();
     if (error.code !== "23505") { console.error(error); return fail("Could not save your registration. Please try again.", 500); }
   }
   if (!reg) return fail("Could not create a reference. Please try again.", 500);
-
-  await db.from("email_codes").delete().eq("email_key", key);
 
   const base = Deno.env.get("PUBLIC_SITE_URL") || "https://maarif-mun.vercel.app";
   const paymentLink = `${base}/pay/#ref=${encodeURIComponent(reg.ref)}&t=${token}`;

@@ -224,4 +224,4 @@ language sql stable security definer set search_path = '' as $$
   where public.is_admin('owner');
 $$;
 
--- ───────── one registration per email: run migrations/20261216120000_one_registration_per_email.sql as well (email_key, email_codes and their functions)
+-- Apply the email verification migration (20261216120000) followed by 20261216130000_shared_family_email.sql.

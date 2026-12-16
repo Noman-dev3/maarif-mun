@@ -109,7 +109,7 @@ export default function Registration() {
         requestAnimationFrame(() => codeField.current?.focus());
         return;
       }
-    } else if (r.code === "email_taken" || r.code === "email_invalid") {
+    } else if (r.code === "email_invalid") {
       setVerify(null); setErrors({ email: r.error });
     }
     if (r.code === "seat_taken") { await refreshSeats(); setF((p) => ({ ...p, seat: "" })); }
@@ -195,7 +195,7 @@ export default function Registration() {
                   <label><span className="text-sm font-medium">Age (12–20 years)</span>
                     <input {...a11y("age")} className="field mt-1.5" type="number" min={12} max={20} step="1" inputMode="numeric" required value={f.age} onChange={(e) => update({ age: e.target.value })} />{err("age")}</label>
                   <label><span className="text-sm font-medium">Email address</span>
-                    <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email") ?? <span className="mt-1.5 block text-sm text-mute">One registration per email. We’ll send a code to confirm it.</span>}</label>
+                    <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email") ?? <span className="mt-1.5 block text-sm text-mute">Parents can use the same email for each child. Register one child at a time and enter the new code we send for each registration.</span>}</label>
                   <label><span className="text-sm font-medium">WhatsApp number</span>
                     <input {...a11y("whatsapp")} className="field mt-1.5" type="tel" inputMode="tel" autoComplete="tel" placeholder="0300 1234567" value={f.whatsapp} onChange={(e) => update({ whatsapp: e.target.value })} />{err("whatsapp")}</label>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">{f.observer ? "Observer affiliation" : "Registration type"}</span>
