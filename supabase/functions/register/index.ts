@@ -1,6 +1,7 @@
 import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_shared/eligibility.ts";
-// Public: create a registration, hold the seat, email delegate + Secretariat.
-import { CORS, EMAIL_RE, fail, json, notifyAdmins, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
+// Public: prove the email address with a code, then create a registration, hold the seat, email delegate + Secretariat.
+import { emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, schoolError, tidy } from "../_shared/validate.ts";
+import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 type Seat = { name: string };
 type Committee = { id: string; title: string; seats: Seat[] };
@@ -16,14 +17,16 @@ Deno.serve(async (req) => {
   if (!body || typeof body !== "object") return fail("Invalid request");
   const observer = body.observer === true;
   const f = {
-    fullName: clean(body.fullName, 120), email: clean(body.email, 254).toLowerCase(), whatsapp: clean(body.whatsapp, 32),
-    institution: clean(body.institution, 160), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
+    fullName: tidy(clean(body.fullName, 120)), email: clean(body.email, 254).toLowerCase(), whatsapp: clean(body.whatsapp, 32),
+    institution: tidy(clean(body.institution, 160)), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
     committee: clean(body.committee, 20), seat: clean(body.seat, 120), experience: clean(body.experience, 2000),
   };
   if (clean(body.botcheck, 10)) return fail("Rejected", 400);
-  const digits = f.whatsapp.replace(/\D/g, "");
-  if (f.fullName.length < 3 || !EMAIL_RE.test(f.email) || digits.length < 10 || digits.length > 15 || f.institution.length < 2 || (!observer && !f.seat))
-    return fail("Please complete every required field.");
+  const invalid = nameError(f.fullName) || emailError(f.email) || phoneError(f.whatsapp) || schoolError(f.institution);
+  if (invalid) return fail(invalid);
+  if (!observer && !f.seat) return fail("Please select a country or portfolio.");
+  f.whatsapp = normalisePhone(f.whatsapp);
+  const key = emailKey(f.email);
   const delegateType = f.regType;
   if (!["School Delegate", "Private Delegate"].includes(delegateType)) return fail("Choose School Delegate or Private Delegate.");
   const age = body.age;
@@ -89,6 +92,44 @@ Deno.serve(async (req) => {
     if (ov && ov.status !== "available") return fail(`${f.seat} is no longer available. Please choose another seat.`, 409, "seat_taken");
   }
 
+  // One active registration per inbox. Expired, rejected and cancelled ones do not count, so those delegates can try again.
+  const duplicate = () => fail("This email is already registered. Use the private link in your registration email, or contact the Secretariat.", 409, "email_taken");
+  const active = ["pending_payment", "proof_submitted", "paid"];
+  const [byKey, byEmail] = await Promise.all([
+    db.from("registrations").select("id").eq("email_key", key).in("status", active).limit(1),
+    db.from("registrations").select("id").eq("email", f.email).in("status", active).limit(1),
+  ]);
+  if (byKey.error || byEmail.error) { console.error(byKey.error ?? byEmail.error); return fail("Please retry later.", 503); }
+  if (byKey.data.length || byEmail.data.length) return duplicate();
+
+  // Nothing is saved and no seat is held until the visitor enters the code sent to their inbox.
+  const codeHash = (code: string) => sha256(`${key}|${code}|${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`);
+  const emailCode = clean(body.emailCode, 12).replace(/\s/g, "");
+  if (!emailCode) {
+    const domainProblem = await mailDomainError(f.email);
+    if (domainProblem) return fail(domainProblem, 400, "email_invalid");
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
+    const { data: state, error } = await db.rpc("request_email_code", { p_key: key, p_ip: ipHash, p_hash: await codeHash(code) });
+    if (error) { console.error(error); return fail("Please retry later.", 503); }
+    if (state === "limit") return fail("Too many codes have been requested. Please try again later or contact the Secretariat.", 429);
+    if (state === "cooldown") return fail(`We already sent a code to ${f.email}. Wait a minute before asking for another.`, 409, "verify_email");
+    const sent = await sendEmail(await loadEmailConfig(db), {
+      to: [f.email], subject: `${code} is your MAARIF MUN code`, heading: "Confirm your email",
+      text: `Your verification code is ${code}\n\nEnter it on the registration page within 15 minutes. Your seat is not held until you do.\n\nIf you did not register for MAARIF MUN, ignore this email.`,
+    });
+    if (!sent.ok) {
+      console.error("verification email", sent.error);
+      await db.from("email_codes").delete().eq("email_key", key);
+      return fail("We could not send an email to that address. Check it, or contact the Secretariat.", 503);
+    }
+    return fail(`We sent a 6-digit code to ${f.email}. Enter it below to continue.`, 409, "verify_email");
+  }
+  const { data: verdict, error: codeError } = await db.rpc("check_email_code", { p_key: key, p_hash: await codeHash(emailCode) });
+  if (codeError) { console.error(codeError); return fail("Please retry later.", 503); }
+  if (verdict !== "ok") return fail(
+    verdict === "wrong" ? "That code is not correct. Check the latest email and try again."
+      : verdict === "locked" ? "Too many wrong attempts. Request a new code." : "That code has expired. Request a new code.", 400, "verify_email");
+
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const token = [...tokenBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   const holdHours = Math.min(Math.max(Number(settings.holdHours ?? 48), 1), 720);
@@ -106,7 +147,7 @@ Deno.serve(async (req) => {
     const ref = `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
       policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
-      ref, age, full_name: f.fullName, email: f.email, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
+      ref, age, full_name: f.fullName, email: f.email, email_key: key, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
       reg_type: observer ? (rateType === "school" ? "Maarif Observer" : "Non-Maarif Observer") : delegateType,
       committee: f.committee, seat: observer ? ref : f.seat, experience: f.experience || null,
       status: "pending_payment", hold_expires_at: new Date(Date.now() + holdHours * 3600_000).toISOString(),
@@ -115,9 +156,12 @@ Deno.serve(async (req) => {
     if (!error) { reg = row as Reg; break; }
     if (error.code === "23505" && error.message.includes("registrations_active_seat"))
       return fail(`${f.seat} was just taken by another delegate. Please choose another seat.`, 409, "seat_taken");
+    if (error.code === "23505" && error.message.includes("registrations_active_email")) return duplicate();
     if (error.code !== "23505") { console.error(error); return fail("Could not save your registration. Please try again.", 500); }
   }
   if (!reg) return fail("Could not create a reference. Please try again.", 500);
+
+  await db.from("email_codes").delete().eq("email_key", key);
 
   const base = Deno.env.get("PUBLIC_SITE_URL") || "https://maarif-mun.vercel.app";
   const paymentLink = `${base}/pay/#ref=${encodeURIComponent(reg.ref)}&t=${token}`;

@@ -1,6 +1,7 @@
 "use client";
 
 import { eligibleAge, discountedFee, policySnapshot } from "@/supabase/functions/_shared/eligibility";
+import { emailError, mailDomainError, nameError, phoneError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { committeeLabel } from "@/lib/content";
@@ -16,11 +17,8 @@ type Errors = Partial<Record<keyof Form, string>>;
 
 function validate(f: Form): Errors {
   const e: Errors = {};
-  if (f.name.trim().length < 3) e.name = "Please enter your full name.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = "Please enter a valid email address.";
-  const d = f.whatsapp.replace(/\D/g, "");
-  if (d.length < 10 || d.length > 15) e.whatsapp = "Please enter a WhatsApp number with country code, e.g. +92 3XX XXXXXXX.";
-  if (f.institution.trim().length < 2) e.institution = "Please enter your school, college or university.";
+  const checks: [keyof Form, string][] = [["name", nameError(f.name)], ["email", emailError(f.email)], ["whatsapp", phoneError(f.whatsapp)], ["institution", schoolError(f.institution)]];
+  for (const [k, message] of checks) if (message) e[k] = message;
   if (!eligibleAge(Number(f.age))) e.age = "Enter your age in whole years from 12 to 20.";
   if (!f.conductAccepted) e.conductAccepted = "Please agree to the Code of Conduct.";
   if (!f.refundAccepted) e.refundAccepted = "Please accept the refund policy.";
@@ -33,13 +31,17 @@ function validate(f: Form): Errors {
 type Status = { k: "idle" } | { k: "sending" } | { k: "error"; msg: string };
 
 export default function Registration() {
-  const { content: { committees, secretariat, policies, conference, registrationSteps, texts, sections }, settings, refreshSeats } = useSite();
+  const { content: { committees, secretariat, policies, conference, registrationSteps, texts, sections }, settings, live, loaded, refreshSeats } = useSite();
   const [f, setF] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [tried, setTried] = useState(false);
   const [status, setStatus] = useState<Status>({ k: "idle" });
   const [notice, setNotice] = useState("");
   const [bot, setBot] = useState("");
+  // Set once the server has emailed a code to this address.
+  const [verify, setVerify] = useState<{ email: string; note: string } | null>(null);
+  const [code, setCode] = useState("");
+  const codeField = useRef<HTMLInputElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -52,6 +54,7 @@ export default function Registration() {
     if (patch.committee !== undefined) setNotice("");
     if (patch.committee !== undefined && patch.committee !== f.committee) next.seat = patch.seat ?? "";
     setF(next);
+    if (patch.email !== undefined) { setVerify(null); setCode(""); }
     if (tried) setErrors(validate(next));
   };
 
@@ -72,21 +75,40 @@ export default function Registration() {
     return () => { window.removeEventListener(SEAT_EVENT, onSeat); cancelAnimationFrame(raf); };
   }, []);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: React.FormEvent, newCode = false) => {
+    e?.preventDefault();
     setTried(true);
     const v = validate(f);
     setErrors(v);
     if (Object.keys(v).length) { requestAnimationFrame(() => summary.current?.focus()); return; }
     if (bot || status.k === "sending" || !baseFee) return;
+    const emailCode = newCode ? "" : code.trim();
+    if (verify && !newCode && !/^\d{6}$/.test(emailCode)) {
+      setStatus({ k: "error", msg: "Enter the 6-digit code from your email." });
+      codeField.current?.focus();
+      return;
+    }
     setStatus({ k: "sending" });
+    if (!verify) {
+      const problem = await mailDomainError(f.email);
+      if (problem) { setErrors({ email: problem }); setStatus({ k: "idle" }); requestAnimationFrame(() => summary.current?.focus()); return; }
+    }
     const r = await callFn<{ ref: string; token: string }>("register", {
       ...f, age: Number(f.age), policySnapshot: policySnapshot(policies),
-      regType: f.regType, fullName: f.name, botcheck: bot,
+      regType: f.regType, fullName: f.name, botcheck: bot, emailCode,
     });
     if (r.ok) {
       router.push(`/pay/#ref=${encodeURIComponent(r.ref)}&t=${r.token}`);
       return;
+    }
+    if (r.code === "verify_email") {
+      if (!emailCode) {
+        setVerify({ email: f.email.trim(), note: r.error }); setCode(""); setStatus({ k: "idle" });
+        requestAnimationFrame(() => codeField.current?.focus());
+        return;
+      }
+    } else if (r.code === "email_taken" || r.code === "email_invalid") {
+      setVerify(null); setErrors({ email: r.error });
     }
     if (r.code === "seat_taken") { await refreshSeats(); setF((p) => ({ ...p, seat: "" })); }
     setStatus({ k: "error", msg: r.error });
@@ -140,7 +162,14 @@ export default function Registration() {
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
           <div className="rounded-3xl border border-line p-6 md:p-10">
-            {!settings.registrationOpen ? (
+            {!loaded ? (
+              <p className="py-10 text-center text-slate" role="status">Loading registration…</p>
+            ) : !live ? (
+              <div className="py-10 text-center">
+                <p className="text-2xl font-semibold tracking-tight">Registration could not load</p>
+                <p className="mt-2 text-slate">Check your connection and refresh the page.</p>
+              </div>
+            ) : !settings.registrationOpen ? (
               <div className="py-10 text-center">
                 <p className="text-2xl font-semibold tracking-tight">Online registration is currently closed</p>
                 <p className="mt-2 text-slate">For delegate or observer enquiries, please contact the Secretariat.</p>
@@ -164,9 +193,9 @@ export default function Registration() {
                   <label><span className="text-sm font-medium">Age (12–20 years)</span>
                     <input {...a11y("age")} className="field mt-1.5" type="number" min={12} max={20} step="1" inputMode="numeric" required value={f.age} onChange={(e) => update({ age: e.target.value })} />{err("age")}</label>
                   <label><span className="text-sm font-medium">Email address</span>
-                    <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email")}</label>
+                    <input {...a11y("email")} className="field mt-1.5" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={(e) => update({ email: e.target.value })} />{err("email") ?? <span className="mt-1.5 block text-sm text-mute">One registration per email. We’ll send a code to confirm it.</span>}</label>
                   <label><span className="text-sm font-medium">WhatsApp number</span>
-                    <input {...a11y("whatsapp")} className="field mt-1.5" type="tel" inputMode="tel" autoComplete="tel" placeholder="+92 3XX XXXXXXX" value={f.whatsapp} onChange={(e) => update({ whatsapp: e.target.value })} />{err("whatsapp")}</label>
+                    <input {...a11y("whatsapp")} className="field mt-1.5" type="tel" inputMode="tel" autoComplete="tel" placeholder="0300 1234567" value={f.whatsapp} onChange={(e) => update({ whatsapp: e.target.value })} />{err("whatsapp")}</label>
                   <label className="sm:col-span-2"><span className="text-sm font-medium">{f.observer ? "Observer affiliation" : "Registration type"}</span>
                     <select {...a11y("regType")} className="field mt-1.5" value={f.regType} onChange={(e) => update({ regType: e.target.value })}>
                       <option value="">Select a registration type</option>
@@ -211,13 +240,22 @@ export default function Registration() {
                   <p className="text-slate">{policies.refund}</p>
                 </fieldset>
                 <input type="text" name="botcheck" value={bot} onChange={(e) => setBot(e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                {verify && (
+                  <div className="mt-8 rounded-2xl border border-teal bg-teal-l p-5">
+                    <label className="block"><span className="font-semibold">Confirm your email</span>
+                      <span className="mt-1 block text-sm leading-relaxed text-slate" aria-live="polite">{verify.note} Check your spam folder too.</span>
+                      <input ref={codeField} className="field tnum mt-3 max-w-48 text-lg tracking-[0.3em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000"
+                        value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></label>
+                    <button type="button" disabled={status.k === "sending"} onClick={() => submit(undefined, true)} className="mt-3 text-sm font-semibold text-teal-d underline underline-offset-4">Send a new code</button>
+                  </div>
+                )}
                 {status.k === "error" && <p role="alert" className="mt-8 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">{status.msg}</p>}
 
                 <div className="mt-10 flex flex-col gap-4 border-t border-line pt-8 sm:flex-row sm:items-center sm:justify-between">
                   <p className="max-w-sm text-sm leading-relaxed text-mute">{f.regType && !baseFee ? "Registration pricing is unavailable. Contact the Secretariat. " : fee !== undefined ? <>Registration fee: {discount > 0 && <span className="mr-1 text-mute line-through">{settings.currency} {baseFee?.toLocaleString("en-US")}</span>}<span className="font-semibold text-ink">{settings.currency} {fee.toLocaleString("en-US")}</span>{discount > 0 && <span className="ml-1 text-teal-d">(early-bird discount applied)</span>}. </> : null}Next you&apos;ll see the payment page. Please pay within {settings.holdHours} hours.</p>
                   <button type="submit" disabled={status.k === "sending" || (!!f.regType && !baseFee)} className="btn btn-teal min-w-52 disabled:opacity-70">
                     {status.k === "sending" && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />}
-                    {status.k === "sending" ? "Submitting…" : "Continue to payment"}
+                    {status.k === "sending" ? "Submitting…" : verify ? "Confirm and continue" : "Continue to payment"}
                   </button>
                 </div>
               </form>

@@ -222,3 +222,5 @@ language sql stable security definer set search_path = '' as $$
   left join public.secrets s on s.name = n.name
   where public.is_admin('owner');
 $$;
+
+-- ───────── one registration per email: run migrations/20261216120000_one_registration_per_email.sql as well (email_key, email_codes and their functions)

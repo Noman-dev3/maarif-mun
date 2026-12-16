@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
       if (!r) return fail("Registration not found", 404);
       // update through the admin's own session so the audit log records who verified it
       const { error } = await user.from("registrations").update({ status: "paid", verified_at: new Date().toISOString(), verified_by: me.user?.id }).eq("id", r.id);
-      if (error) return fail(error.code === "23505" ? "That seat is already claimed by another active registration." : error.message, 409);
+      if (error) return fail(error.code === "23505" ? error.message.includes("active_email") ? "This email already has another active registration." : "That seat is already claimed by another active registration." : error.message, 409);
       const mail = b.sendEmail === false ? { ok: true, skipped: true } : await sendTemplate(db, { ...r, status: "paid" }, "confirmed");
       return json({ ok: true, email: mail });
     }
@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
       if (!r) return fail("Registration not found", 404);
       const hours = Math.min(Math.max(Number(b.hours ?? 48), 1), 720);
       const { error } = await user.from("registrations").update({ status: "pending_payment", hold_expires_at: new Date(Date.now() + hours * 3600_000).toISOString() }).eq("id", r.id);
-      if (error) return fail(error.code === "23505" ? "That seat has been claimed by someone else in the meantime." : error.message, 409);
+      if (error) return fail(error.code === "23505" ? error.message.includes("active_email") ? "This email already has another active registration." : "That seat has been claimed by someone else in the meantime." : error.message, 409);
       return json({ ok: true });
     }
     case "resend": {

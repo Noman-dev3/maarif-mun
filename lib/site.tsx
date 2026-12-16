@@ -21,8 +21,8 @@ export const defaultSettings: PublicSettings = {
   qrUrl: "", accounts: [], instructions: "",
 };
 
-type Ctx = { content: SiteContent; settings: PublicSettings; seatStatus: Map<string, SeatStatus>; live: boolean; refreshSeats: () => Promise<void> };
-const SiteCtx = createContext<Ctx>({ content: defaultContent, settings: defaultSettings, seatStatus: new Map(), live: false, refreshSeats: async () => {} });
+type Ctx = { content: SiteContent; settings: PublicSettings; seatStatus: Map<string, SeatStatus>; live: boolean; loaded: boolean; refreshSeats: () => Promise<void> };
+const SiteCtx = createContext<Ctx>({ content: defaultContent, settings: defaultSettings, seatStatus: new Map(), live: false, loaded: false, refreshSeats: async () => {} });
 
 /** Deep-merges CMS data over the built-in defaults (arrays are replaced as a whole). */
 export function mergeContent<T>(base: T, over: unknown): T {
@@ -40,6 +40,7 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<PublicSettings>(defaultSettings);
   const [seatStatus, setSeatStatus] = useState<Map<string, SeatStatus>>(new Map());
   const [live, setLive] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const refreshSeats = useCallback(async () => {
     const { data } = await supabase().rpc("seat_status");
@@ -61,6 +62,7 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
       }
       if (c.data?.data && s.data?.data) setSettings(mergeContent(defaultSettings, s.data.data));
       setLive(!!c.data?.data && !!s.data?.data);
+      setLoaded(true);
       await refreshSeats();
     })();
     const id = window.setInterval(refreshSeats, 60_000);
@@ -79,8 +81,8 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(() => {
     // attach live seat status to every committee seat
     const committees = content.committees.map((c) => ({ ...c, seats: c.seats.map((s) => ({ ...s, status: seatStatus.get(`${c.id}:${s.name}`) ?? "available" as SeatStatus })) }));
-    return { content: { ...content, committees }, settings, seatStatus, live, refreshSeats };
-  }, [content, settings, seatStatus, live, refreshSeats]);
+    return { content: { ...content, committees }, settings, seatStatus, live, loaded, refreshSeats };
+  }, [content, settings, seatStatus, live, loaded, refreshSeats]);
 
   return <SiteCtx.Provider value={value}>{children}</SiteCtx.Provider>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { emailError, mailDomainError, messageError, nameError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useSite } from "@/lib/site";
 import { callFn, publicFile } from "@/lib/supabase";
 import { CopyButton, SectionHead, waLink, WhatsAppIcon } from "./ui";
@@ -29,13 +30,14 @@ export default function Contact() {
   const sendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     const v: Record<string, string> = {};
-    if (name.trim().length < 2) v.name = "Please enter your name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) v.email = "Please enter a valid email address.";
-    if (msg.trim().length < 10) v.msg = "Please write a short message (at least 10 characters).";
+    const checks = { name: nameError(name, false), email: emailError(email), school: school.trim() ? schoolError(school) : "", msg: messageError(msg) };
+    for (const [k, message] of Object.entries(checks)) if (message) v[k] = message;
     setErr(v);
     if (Object.keys(v).length) return;
     if (bot) return;
     setStatus({ k: "sending" });
+    const problem = await mailDomainError(email);
+    if (problem) { setErr({ email: problem }); setStatus({ k: "idle" }); return; }
     const r = await callFn("contact", { name, email, school, topic, message: msg, botcheck: bot });
     if (r.ok) { setStatus({ k: "sent" }); setMsg(""); } else setStatus({ k: "error", msg: r.error });
   };
@@ -114,7 +116,8 @@ export default function Contact() {
                 </label>
                 <label>
                   <span className="text-sm font-medium">School / University</span>
-                  <input className="field mt-1.5" value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" />
+                  <input className="field mt-1.5" value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" aria-invalid={!!err.school} />
+                  {err.school && <span className="mt-1 block text-sm text-[#c0392b]">{err.school}</span>}
                 </label>
                 {mode === "email" && (
                   <label className="sm:col-span-2">
