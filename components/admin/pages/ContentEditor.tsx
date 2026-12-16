@@ -24,7 +24,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
 
 const LABELS: Record<string, string> = {
   wa: "WhatsApp number (digits, with country code)", q: "Question", a: "Answer", refPrefix: "Reference ID prefix", opening: "Opening date & time (ISO, with timezone)",
-  mapsUrl: "Google Maps link", guideUrl: "Study guide link", topicA: "Agenda A", topicB: "Agenda B", big: "Large number", custom: "Icon style (pna / hcc / blank)",
+  mapsUrl: "Google Maps link", guideUrl: "Study guide link", topicA: "Agenda A", topicB: "Agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",
   flag: "Flag code (ISO, e.g. pk)", state: "State / delegation", aboutBody: "About paragraphs", navy: "Navy", teal: "Teal (buttons)", gold: "Gold (accents)", ink: "Text colour",
 };
 const human = (k: string) => LABELS[k] ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).trim();
