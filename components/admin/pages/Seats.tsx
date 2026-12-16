@@ -44,7 +44,7 @@ export default function Seats() {
       </div>
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><p className="text-lg font-semibold">{c.title}</p><p className="text-sm text-mute">{c.category} · {c.seats.length} seats</p></div>
+          <div><p className="text-lg font-semibold">{c.title}</p><p className="text-sm text-mute">{c.seats.length} seats</p></div>
           <div className="flex gap-4 text-sm"><span><b className="tnum">{counts.available}</b> open</span><span><b className="tnum">{counts.pending}</b> held</span><span><b className="tnum">{counts.taken}</b> taken</span></div>
         </div>
         <ul className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

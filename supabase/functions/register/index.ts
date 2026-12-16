@@ -1,9 +1,9 @@
-import { delegateCategory } from "../_shared/eligibility.ts";
+import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_shared/eligibility.ts";
 // Public: create a registration, hold the seat, email delegate + Secretariat.
 import { CORS, EMAIL_RE, fail, json, notifyAdmins, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 type Seat = { name: string };
-type Committee = { id: string; title: string; category: string; seats: Seat[] };
+type Committee = { id: string; title: string; seats: Seat[] };
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
   const observer = body.observer === true;
   const f = {
     fullName: clean(body.fullName, 120), email: clean(body.email, 254).toLowerCase(), whatsapp: clean(body.whatsapp, 32),
-    institution: clean(body.institution, 160), category: clean(body.category, 60), regType: clean(body.regType, 40),
+    institution: clean(body.institution, 160), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
     committee: clean(body.committee, 20), seat: clean(body.seat, 120), experience: clean(body.experience, 2000),
   };
   if (clean(body.botcheck, 10)) return fail("Rejected", 400);
@@ -27,15 +27,9 @@ Deno.serve(async (req) => {
   const delegateType = f.regType;
   if (!["School Delegate", "Private Delegate"].includes(delegateType)) return fail("Choose School Delegate or Private Delegate.");
   const age = body.age;
-  if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120)
-    return fail("Enter your age in whole years (1–120).");
-
-  if (!observer) {
-    const category = delegateCategory(age);
-    if (!category) return fail("Delegates must be aged 12 to 22.");
-    if (category !== f.category) return fail("Your category must match your age. Refresh the page and try again.");
-    f.category = category;
-  }
+  if (!eligibleAge(age)) return fail("Enter an age from 12 to 20 in whole years.");
+  if (body.conductAccepted !== true || body.refundAccepted !== true)
+    return fail("Please refresh the page and accept both policies before registering.");
 
   // Remove the compatibility prefix when the dedicated age column is available.
   const prefixAge = `[MMUN-age=${age}]`;
@@ -55,7 +49,11 @@ Deno.serve(async (req) => {
   };
   if (settings.registrationOpen === false) return fail("Registration is currently closed.", 403);
 
-  const data = (content?.data ?? {}) as { committees?: Committee[]; categories?: { id: string }[]; conference?: { refPrefix?: string } };
+  const data = (content?.data ?? {}) as { committees?: Committee[]; policies?: Policies; conference?: { refPrefix?: string } };
+  const policies = data.policies;
+  if (!policies?.conduct || !policies.refund || body.policySnapshot !== policySnapshot(policies))
+    return fail("The policies have changed. Refresh and review them before registering.", 409);
+  const version = await sha256(policySnapshot(policies));
   if (observer) {
     f.committee = "Observer";
     f.category = "Observer";
@@ -63,9 +61,6 @@ Deno.serve(async (req) => {
   } else {
     const committee = data.committees?.find((c) => c.id === f.committee);
     if (!committee || !committee.seats.some((s) => s.name === f.seat)) return fail("That committee or seat does not exist.");
-    if (!data.categories?.some((c) => c.id === f.category)) return fail("Invalid category.");
-    if (committee.category !== "Open Category" && committee.category !== f.category)
-      return fail("Select a committee in your category.");
   }
 
   // optional Cloudflare Turnstile
@@ -101,26 +96,16 @@ Deno.serve(async (req) => {
   const configuredRate = observer
     ? settings.observerFees?.[rateType === "school" ? "maarif" : "nonMaarif"]
     : settings.pricing?.rates?.[f.category]?.[rateType];
-  if (observer && (typeof configuredRate !== "number" || configuredRate <= 0))
-    return fail("Please contact the Secretariat for observer registration.");
-  const baseAmount = Math.max(0, Number(configuredRate ?? settings.fees?.[f.category] ?? 0) || 0);
-  const earlyBird = settings.pricing?.earlyBird;
-  const cutoff = earlyBird?.cutoffAt ? Date.parse(earlyBird.cutoffAt) : Number.NaN;
-  const earlyBirdActive = !!earlyBird?.enabled && Number.isFinite(cutoff) && Date.now() <= cutoff;
-  const discountValue = Math.max(0, Number(earlyBird?.discountValue ?? 0) || 0);
-  const discountAmount = earlyBirdActive
-    ? earlyBird?.discountType === "fixed"
-      ? discountValue
-      : baseAmount * Math.min(100, discountValue) / 100
-    : 0;
-  const calculatedAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
-  const amount = baseAmount > 0 ? calculatedAmount : null;
+  if (typeof configuredRate !== "number" || !Number.isFinite(configuredRate) || configuredRate <= 0)
+    return fail("Pricing is unavailable. Please contact the Secretariat.", 503);
+  const amount = discountedFee(configuredRate, settings.pricing?.earlyBird, Date.now());
   const prefix = data.conference?.refPrefix ?? "MMUN-";
 
   let reg: Reg | null = null;
   for (let attempt = 0; attempt < 6 && !reg; attempt++) {
     const ref = `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
+      policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
       ref, age, full_name: f.fullName, email: f.email, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
       reg_type: observer ? (rateType === "school" ? "Maarif Observer" : "Non-Maarif Observer") : delegateType,
       committee: f.committee, seat: observer ? ref : f.seat, experience: f.experience || null,

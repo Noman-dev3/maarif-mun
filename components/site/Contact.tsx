@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSite } from "@/lib/site";
-import { callFn } from "@/lib/supabase";
+import { callFn, publicFile } from "@/lib/supabase";
 import { CopyButton, SectionHead, waLink, WhatsAppIcon } from "./ui";
 
 const DELEGATION = "School / University Delegation";
@@ -42,7 +42,7 @@ export default function Contact() {
 
   if (!sections.contact) return null;
   return (
-    <section id="contact" className="bg-mist py-24 md:py-32" aria-labelledby="con-title">
+    <section id="contact" className="bg-mist py-14" aria-labelledby="con-title">
       <div className="wrap">
         <SectionHead id="con-title" title={texts.contactTitle} lede={texts.contactLede} />
 
@@ -50,9 +50,12 @@ export default function Contact() {
           <div className="space-y-3">
             {secretariat.map((p) => (
               <div key={p.wa} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-5">
+                {p.photo ?
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img alt="" src={publicFile(p.photo)} className="size-14 rounded-full object-cover" loading="lazy" /> :
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-navy text-[15px] font-semibold text-white" aria-hidden="true">
                   {p.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}
-                </span>
+                </span>}
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{p.name}</p>
                   <p className="text-sm text-slate">{p.role}</p>

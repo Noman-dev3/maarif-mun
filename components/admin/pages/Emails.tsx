@@ -6,7 +6,7 @@ import { useData, type PrivateSettings } from "../data";
 import { Btn, Card, Field, Input, PageHead, SaveBar, Textarea, Toggle, useToast } from "../ui";
 
 type Secret = { name: string; is_set: boolean; hint: string | null; updated_at: string | null };
-const VARS = ["name", "ref", "committee", "seat", "category", "institution", "amount", "holdUntil", "paymentLink", "reason"];
+const VARS = ["name", "ref", "committee", "seat", "institution", "amount", "holdUntil", "paymentLink", "reason"];
 const TPL = { received: "Registration received", confirmed: "Seat confirmed", rejected: "Payment not verified" } as const;
 
 const EMPTY: PrivateSettings = {

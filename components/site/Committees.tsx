@@ -87,14 +87,14 @@ function Matrix({ c }: { c: Committee }) {
 }
 
 export default function Committees() {
-  const { content: { committees, categories, texts, sections } } = useSite();
+  const { content: { committees, texts, sections } } = useSite();
   const [active, setActive] = useState(committees[0]?.id ?? "");
   const c = committees.find((x) => x.id === active) ?? committees[0];
   if (!sections.committees || !c) return null;
-  const group = categories.find((item) => item.id === c.category);
-  const meta: [string, string][] = [["Category", group ? `${group.name} · ${group.range}` : "Open Category · Ages 12–22"], ["Delegation", c.delegation], ["Language", c.language], ["Study guide", c.guide]];
+
+  const meta: [string, string][] = [["Delegation", c.delegation], ["Language", c.language], ["Study guide", c.guidePdf || c.guideUrl ? "See resources" : c.guide]];
   return (
-    <section id="committees" className="bg-mist py-24 md:py-32" aria-labelledby="com-title">
+    <section id="committees" className="bg-mist py-14" aria-labelledby="com-title">
       <div className="wrap">
         <SectionHead id="com-title" title={texts.committeesTitle} lede={texts.committeesLede} />
 

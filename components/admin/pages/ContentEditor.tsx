@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, publicFile } from "@/lib/supabase";
 import { defaultContent, type SiteContent } from "@/lib/content";
 import { Flag } from "@/components/site/ui";
+import { mergeContent } from "@/lib/site";
 import { useData } from "../data";
-import { Btn, Card, Icon, ImageField, Input, PageHead, SaveBar, Textarea, Toggle, useToast } from "../ui";
+import { Btn, Card, Icon, ImageField, Input, PageHead, SaveBar, Textarea, Toggle, uploadSiteFile, useToast } from "../ui";
 
 type J = string | number | boolean | null | J[] | { [k: string]: J };
 
@@ -16,13 +17,14 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
   { id: "committees", label: "Committees & seats", keys: ["committees"], note: "Add, remove or reorder committees and their seats. Seat names must stay unique within a committee." },
   { id: "schedule", label: "Schedule", keys: ["schedule", "scheduleNote"] },
   { id: "people", label: "Secretariat & contact", keys: ["secretariat", "replyTime"] },
-  { id: "eligibility", label: "Categories & eligibility", keys: ["categories", "openCategoryNote"] },
-  { id: "lists", label: "Experiences & steps", keys: ["experiences", "disciplines", "adviserSteps", "registrationSteps", "allocationPolicy"] },
+  { id: "resources", label: "Resources & policies", keys: ["policies", "resources"], note: "Edit both policies here. Add PDFs up to 5 MB. Upload individual study guides under Committees & seats. Photos and documents are public." },
+  { id: "lists", label: "Experiences & steps", keys: ["experiences", "disciplines", "registrationSteps", "allocationPolicy"] },
   { id: "faq", label: "FAQs", keys: ["faqs"] },
   { id: "brand", label: "Brand, colours & sections", keys: ["theme", "sections"], note: "Colours apply across the website. Switch off any section to hide it." },
 ];
 
 const LABELS: Record<string, string> = {
+  conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
   wa: "WhatsApp number (digits, with country code)", q: "Question", a: "Answer", refPrefix: "Reference ID prefix", opening: "Opening date & time (ISO, with timezone)",
   mapsUrl: "Google Maps link", guideUrl: "Study guide link", topicA: "Agenda A", topicB: "Agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",
   flag: "Flag code (ISO, e.g. pk)", state: "State / delegation", aboutBody: "About paragraphs", navy: "Navy", teal: "Teal (buttons)", gold: "Gold (accents)", ink: "Text colour",
@@ -40,10 +42,35 @@ function blank(v: J): J {
   return null;
 }
 
+function PdfUpload({label,value,change}:{label:string;value:string;change:(path:string)=>void}) {
+  const toast = useToast();
+  const [busy,setBusy] = useState(false);
+  return <div className="space-y-2 text-sm">
+    <label className="block font-semibold">{label}
+      <input className="mt-2 block w-full" type="file" disabled={busy} accept="application/pdf" onChange={async e=>{
+        const file=e.target.files?.[0];
+        e.target.value="";
+        if (!file) return;
+        if (file.type!=="application/pdf" || !/\.pdf$/i.test(file.name) || !(await file.slice(0,5).text()).startsWith("%PDF-")) return toast("Select a valid PDF.","err");
+        setBusy(true);
+        try {
+          const uploaded = await uploadSiteFile(file,"resources");
+          if (uploaded.path) change(uploaded.path);
+          else toast(uploaded.error || "Upload failed","err");
+        } catch { toast("Upload failed. Please retry.","err"); }
+        finally { setBusy(false); }
+      }}/>
+    </label>
+    {busy && <p>Uploading…</p>}
+    {value && <p><a target="_blank" rel="noopener noreferrer" className="underline" href={publicFile(value)}>View PDF</a> <button type="button" className="ml-3" onClick={()=>change("")}>Unlink</button></p>}
+  </div>;
+}
+
 function Node({ k, v, onChange, depth }: { k: string; v: J; onChange: (v: J) => void; depth: number }) {
   if (typeof v === "boolean") return <div className="flex items-center justify-between gap-4 py-1"><span className="text-[14px] font-medium">{human(k)}</span><Toggle checked={v} onChange={onChange} label={human(k)} /></div>;
   if (typeof v === "number") return <Labeled k={k}><Input type="number" value={v} onChange={(e) => onChange(Number(e.target.value))} /></Labeled>;
   if (typeof v === "string") {
+    if (k.endsWith("Pdf")) return <PdfUpload label={human(k)} value={v} change={onChange} />;
     if (/^#[0-9a-f]{6}$/i.test(v)) return <Labeled k={k}><div className="flex gap-2"><input type="color" value={v} onChange={(e) => onChange(e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border border-line" aria-label={human(k)} /><Input value={v} onChange={(e) => onChange(e.target.value)} /></div></Labeled>;
     if (/logo|image|photo|qr/i.test(k)) return <Labeled k={k}><ImageField value={v} onChange={onChange} folder="content" label={human(k)} /></Labeled>;
     if (k === "flag") return <Labeled k={k}><div className="flex items-center gap-2"><Flag code={v || "un"} label={v} /><Input value={v} onChange={(e) => onChange(e.target.value.toLowerCase())} /></div></Labeled>;
@@ -93,7 +120,7 @@ function ListEditor({ k, list, onChange, depth }: { k: string; list: J[]; onChan
               </>
             ) : (
               <div className="flex items-start gap-2 p-2">
-                <div className="flex-1">{typeof item === "string" && item.length > 60 ? <Textarea rows={3} value={item} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value : x)))} /> : <Input value={String(item ?? "")} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value : x)))} />}</div>
+                <div className="flex-1">{k === "galleryImages" ? <ImageField folder="gallery" label="Gallery photo" value={String(item || "")} onChange={path=>onChange(list.map((x,j)=>i===j?path:x))} /> : typeof item === "string" && item.length > 60 ? <Textarea rows={3} value={item} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value : x)))} /> : <Input value={String(item ?? "")} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value : x)))} />}</div>
                 <Controls i={i} n={list.length} move={move} remove={() => onChange(list.filter((_, j) => j !== i))} />
               </div>
             )}
@@ -122,11 +149,12 @@ export default function ContentEditor() {
   const [base, setBase] = useState(content);
   const [group, setGroup] = useState(GROUPS[0].id);
   const [saving, setSaving] = useState(false);
-  if (base !== content) { setBase(content); if (JSON.stringify(draft) === JSON.stringify(base)) setDraft(content); }
+  if (base !== content && JSON.stringify(draft) === JSON.stringify(base)) { setBase(content); setDraft(content); }
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(content), [draft, content]);
   const g = GROUPS.find((x) => x.id === group)!;
 
   const validate = () => {
+    if (!draft.policies.conduct.trim() || !draft.policies.refund.trim()) return "Both policies are required.";
     for (const c of draft.committees) {
       const names = c.seats.map((s) => s.name.trim());
       if (!c.id.trim()) return "Every committee needs an ID.";
@@ -138,14 +166,21 @@ export default function ContentEditor() {
   };
 
   const save = async () => {
+    if (base !== content) return toast("Another edit was published. Reload and reapply your changes.", "err");
     const err = validate();
     if (err) return toast(err, "err");
     setSaving(true);
-    const { data: saved, error } = await supabase().from("site_content").update({ data: draft }).eq("id", "main").select("id");
+    const {data: current} = await supabase().from("site_content").select("data,updated_at").eq("id","main").single();
+    if (!current || JSON.stringify(mergeContent(defaultContent,current.data)) !== JSON.stringify(base)) {
+      setSaving(false);
+      return toast("The site has changed. Reload before saving to avoid overwriting another edit.", "err");
+    }
+    const { data: saved, error } = await supabase().from("site_content").update({ data: draft }).eq("id", "main").eq("updated_at",current.updated_at).select("id");
     setSaving(false);
     if (error || !saved?.length) return toast(error?.message ?? "Not saved — your session may have expired. Sign in again.", "err");
     toast("Published — changes are live on the website");
     await reload();
+    setBase(draft);
   };
 
   return (
@@ -170,7 +205,7 @@ export default function ContentEditor() {
           </div>
         </Card>
       </div>
-      <SaveBar dirty={dirty} saving={saving} onSave={save} onReset={() => setDraft(content)} />
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onReset={() => { setDraft(content); setBase(content); }} />
     </>
   );
 }

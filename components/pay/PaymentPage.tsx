@@ -6,7 +6,7 @@ import { callFn, publicFile } from "@/lib/supabase";
 import { CopyButton, Logo, waLink, WhatsAppIcon } from "@/components/site/ui";
 
 type Reg = {
-  ref: string; name: string; committee: string; seat: string; category: string; regType: string; institution: string;
+  ref: string; name: string; committee: string; seat: string; regType: string; institution: string;
   status: "pending_payment" | "proof_submitted" | "paid" | "rejected" | "expired" | "cancelled";
   amount: number | null; currency: string | null; holdUntil: string | null; proofSubmittedAt: string | null;
 };
@@ -140,7 +140,7 @@ function PaymentView({ link }: { link: string | null }) {
               <div className="mx-auto max-w-xl overflow-hidden rounded-3xl bg-navy text-white">
                 <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · {observer ? "Observer" : "Delegate"} pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
                 <div className="p-6"><p className="text-3xl font-semibold tracking-tight">{reg.name}</p><p className="mt-1 text-white/70">{reg.institution}</p>
-                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Category", reg.category.replace(" Category", "")], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
+                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
                 <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your registration is confirmed. A confirmation email has been sent. See you on {conference.dates}.</p>
               </div>
             ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (
@@ -219,7 +219,7 @@ function PaymentView({ link }: { link: string | null }) {
                   <section className="rounded-3xl bg-white p-6">
                     <p className="text-sm text-mute">Your registration</p>
                     <p className="mt-1 text-lg font-semibold">{reg.name}</p>
-                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Category", reg.category.replace(" Category", "")], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
                     <p className="mt-4 border-t border-line pt-4 text-sm text-slate">Bookmark this page — the same link is in your email. Questions? {sg && <a className="font-semibold text-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN payment ${reg.ref}.`)} target="_blank" rel="noopener noreferrer">Message {sg.name}</a>}</p>
                   </section>
                 </aside>

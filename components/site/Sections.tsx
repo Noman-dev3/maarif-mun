@@ -1,23 +1,25 @@
 "use client";
 
+import { publicFile } from "@/lib/supabase";
 import { useSite } from "@/lib/site";
-import { Countdown, Knot, Logo, SectionHead, waLink, WhatsAppIcon } from "./ui";
+import { Countdown, Knot, Logo, SectionHead, WhatsAppIcon } from "./ui";
 
 /* ───────────────────────── Overview (first screen after the intro) */
 export function Overview() {
-  const { content: { conference, committees, texts, sections } } = useSite();
+  const { content: { conference, committees, texts, sections, resources } } = useSite();
   if (!sections.overview) return <div id="about" />;
   const facts: [string, string, string][] = [
     ["Dates", conference.datesShort, "2027 · three full days"],
     ["Venue", "Hayatabad Campus", "Peshawar"],
     ["Committees", String(committees.length).padStart(2, "0"), committees.map((c) => c.id).join(" · ")],
-    ["Categories", "Ages 12–22", "Juniors 12–15 · Seniors 16–22"],
+    ["Eligibility", "Ages 12–20", "All committees"],
   ];
   return (
     <section id="about" className="bg-white pt-24 md:pt-32" aria-labelledby="about-title">
       <div className="wrap grid gap-12 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-16">
         <div>
           <p className="text-[15px] font-medium text-teal">{conference.edition} · {conference.dates}</p>
+          {resources.announcement && <p className="mt-3 rounded-xl bg-gold-l p-3 text-navy">{resources.announcement}</p>}
           <h1 id="about-title" className="h1 mt-4 text-ink">{texts.overviewTitle}</h1>
           <p className="lede mt-6 max-w-xl">{texts.overviewLede}</p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -54,55 +56,16 @@ export function Overview() {
 
 /* ───────────────────────── About: host, academic standard, eligibility, experiences */
 export function About() {
-  const { content: { texts, disciplines, categories, committees, openCategoryNote, experiences, sections } } = useSite();
-  if (!sections.about && !sections.eligibility && !sections.experiences) return null;
+  const { content: { texts, experiences, sections, resources } } = useSite();
+  const gallery = resources.galleryImages.filter(Boolean);
   return (
-    <section className="bg-white py-24 md:py-32" aria-labelledby="host-title">
-      {sections.about && <div className="wrap grid gap-12 md:grid-cols-2 md:gap-20">
-        <div>
-          <SectionHead id="host-title" title={texts.aboutTitle} />
-          <div className="mt-6 space-y-5 text-[17px] leading-[1.75] text-slate">
-            {texts.aboutBody.map((p, i) => <p key={i}>{p}</p>)}
-          </div>
-        </div>
-        <div>
-          <h3 className="h3 text-ink">{texts.disciplinesTitle}</h3>
-          <ul className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2">
-            {disciplines.map((d) => (
-              <li key={d.title} className="bg-white p-6">
-                <p className="font-semibold text-ink">{d.title}</p>
-                <p className="mt-2 text-[15px] leading-relaxed text-slate">{d.text}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>}
-
-      {sections.eligibility && <div className="wrap mt-24 md:mt-32" id="eligibility">
-        <SectionHead title={texts.eligibilityTitle} lede={texts.eligibilityLede} />
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          {categories.map((c) => (
-            <article key={c.id} className="rounded-2xl border border-line p-7 md:p-9">
-              <div className="flex items-start justify-between gap-6">
-                <div>
-                  <h3 className="text-2xl font-semibold tracking-tight">{c.name}</h3>
-                  <p className="mt-1 text-slate">Age in years</p>
-                </div>
-                <p className="tnum whitespace-nowrap text-4xl font-semibold tracking-tight text-teal md:text-5xl">{c.big}</p>
-              </div>
-              <p className="mt-5 text-[15px] leading-relaxed text-slate">{c.text}</p>
-              <dl className="mt-6 space-y-3 border-t border-line pt-5 text-[15px]">
-                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Committees</dt><dd>{committees.filter((item) => item.category === c.id).map((item) => item.id === "CC" ? "Crisis Committee (CC)" : item.id).join(" · ")}</dd></div>
-                <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3"><dt className="text-mute">Seat format</dt><dd>{c.delegation}</dd></div>
-              </dl>
-            </article>
-          ))}
-        </div>
-        <p className="mt-5 rounded-xl bg-teal-l px-5 py-4 text-[15px] text-teal-d">{openCategoryNote}</p>
-        <p className="mt-4 text-[15px] text-slate">Each campus may send up to two institutional delegations. This limit does not apply to individual or private delegates.</p>
-      </div>}
-
-      {sections.experiences && <div className="wrap mt-24 md:mt-32">
+    <section className="pb-14">
+      {gallery.length > 0 && <div className="wrap pt-10"><h2 className="text-xl font-semibold">From our last conference</h2>
+        <div className="mt-4 flex gap-4 overflow-x-auto">{gallery.map((image,i)=>
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={i} src={publicFile(image)} loading="lazy" alt={"MAARIF MUN gallery " + (i+1)} className="h-52 rounded-xl object-cover"/>
+        )}</div></div>}
+      {sections.experiences && <div className="wrap mt-12">
         <SectionHead title={texts.experiencesTitle} />
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {experiences.map((e) => (
@@ -118,40 +81,11 @@ export function About() {
   );
 }
 
-/* ───────────────────────── Faculty advisers */
-export function Advisers() {
-  const { content: { texts, secretariat, adviserSteps, sections } } = useSite();
-  if (!sections.advisers) return null;
-  const sg = secretariat[0];
-  return (
-    <section className="bg-navy py-24 text-white md:py-28" aria-labelledby="adv-title">
-      <div className="wrap grid gap-12 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-20">
-        <div>
-          <SectionHead id="adv-title" light title={texts.advisersTitle} lede={texts.advisersLede} />
-          <a className="btn btn-teal mt-8" href={waLink(sg?.wa ?? "", "Assalam o Alaikum. I am a faculty adviser and would like to request the MAARIF MUN liaison pack for my institution.")} target="_blank" rel="noopener noreferrer">
-            <WhatsAppIcon /> {texts.advisersCta}
-          </a>
-        </div>
-        <ol className="grid gap-px overflow-hidden rounded-2xl bg-white/10 sm:grid-cols-2">
-          {adviserSteps.map((s, i) => (
-            <li key={s.title} className="bg-navy p-6 md:p-7">
-              <span className="tnum flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-gold">{i + 1}</span>
-              <p className="mt-4 font-semibold">{s.title}</p>
-              <p className="mt-2 text-[15px] leading-relaxed text-white/70">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
-}
-
-/* ───────────────────────── FAQ */
 export function Faq() {
   const { content: { texts, faqs, sections } } = useSite();
   if (!sections.faq) return null;
   return (
-    <section className="bg-white py-24 md:py-32" aria-labelledby="faq-title">
+    <section className="bg-white py-14" aria-labelledby="faq-title">
       <div className="wrap grid gap-10 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-20">
         <SectionHead id="faq-title" title={texts.faqTitle} lede={texts.faqLede} />
         <div className="border-t border-line">
@@ -192,21 +126,15 @@ export function Footer() {
         <div>
           <p className="text-sm text-white/50">Conference</p>
           <ul className="mt-4 space-y-3 text-[15px]">
-            {[["#about", "About"], ["#committees", "Committees"], ["#schedule", "Schedule"], ["#register", "Register"], ["#contact", "Contact"]].map(([h, l]) => (
+            {[["#about", "About"], ["#committees", "Committees"], ["#schedule", "Schedule"], ["#resources", "Resources"], ["#register", "Register"], ["#contact", "Contact"]].map(([h, l]) => (
               <li key={h}><a href={h} className="text-white/80 hover:text-white">{l}</a></li>
             ))}
           </ul>
         </div>
         <div>
-          <p className="text-sm text-white/50">Secretariat</p>
-          <ul className="mt-4 space-y-3 text-[15px]">
-            {secretariat.map((p) => (
-              <li key={p.wa}>
-                <a href={`https://wa.me/${p.wa}`} target="_blank" rel="noopener noreferrer" className="text-white/80 hover:text-white">{p.name}</a>
-                <span className="block text-sm text-white/50">{p.role} · {p.phone}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="text-sm text-white/50">Already registered?</p>
+          <p className="mt-3 text-sm"><a href="#resources" className="underline">Track your registration</a> with your private payment link.</p>
+          {secretariat[0]?.wa && <a href={`https://wa.me/${secretariat[0].wa}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp the Secretariat" className="fixed bottom-4 right-4 z-40 rounded-full bg-teal p-3 text-white shadow-lg"><WhatsAppIcon /></a>}
         </div>
       </div>
       <div className="border-t border-white/10">

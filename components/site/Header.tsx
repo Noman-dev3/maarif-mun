@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Logo } from "./ui";
 
 const NAV = [
-  { href: "#about", label: "About" },
+  { href: "#about", label: "Home" },
   { href: "#committees", label: "Committees" },
   { href: "#schedule", label: "Schedule" },
+  { href: "#resources", label: "Resources" },
   { href: "#contact", label: "Contact" },
 ];
 
@@ -37,17 +38,18 @@ export default function Header() {
         <div className="wrap flex h-[68px] items-center justify-between">
           <a href="#top" className="flex items-center gap-3" aria-label="MAARIF MUN — back to top">
             <Logo size={38} className={solid ? "" : "ring-1 ring-white/20"} />
-            <span className="text-[15px] font-semibold tracking-tight">
-              MAARIF MUN <span className={solid ? "font-normal text-mute" : "font-normal text-white/60"}>· 2nd Edition</span>
+            <span className="text-sm font-semibold tracking-tight">
+              MAARIF MUN <span className={solid ? "hidden xl:inline font-normal text-mute" : "hidden xl:inline font-normal text-white/60"}>· 2nd Edition</span>
             </span>
           </a>
-          <nav className="hidden items-center gap-8 md:flex" aria-label="Primary">
+          <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary">
             {NAV.map((n) => (
               <a key={n.href} href={n.href} className={`text-[15px] font-medium transition-opacity ${solid ? "text-slate hover:text-ink" : "opacity-80 hover:opacity-100"}`}>{n.label}</a>
             ))}
-            <a href="#register" className="btn btn-teal !min-h-[40px] !px-5 !text-[14px]">Register</a>
+            <a href="#register" className="btn btn-teal !min-h-[40px] !px-5 !text-[14px]">Register now</a>
           </nav>
-          <button type="button" className="text-[15px] font-medium md:hidden" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="mobile-menu">Menu</button>
+          <a href="#register" className="ml-auto mr-3 rounded-full bg-teal px-3 py-2 text-sm text-white lg:hidden">Register</a>
+          <button type="button" className="text-[15px] font-medium lg:hidden" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="mobile-menu">Menu</button>
         </div>
       </header>
       {open && (
@@ -57,7 +59,7 @@ export default function Header() {
             <button type="button" className="font-medium" onClick={() => setOpen(false)}>Close</button>
           </div>
           <nav className="wrap mt-6 flex flex-col" aria-label="Mobile">
-            {[...NAV, { href: "#register", label: "Register" }].map((n) => (
+            {[...NAV, { href: "#register", label: "Register now" }].map((n) => (
               <a key={n.href} href={n.href} onClick={() => setOpen(false)} className="border-b border-line py-5 text-2xl font-semibold tracking-tight">{n.label}</a>
             ))}
           </nav>

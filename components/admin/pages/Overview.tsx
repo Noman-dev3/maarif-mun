@@ -42,7 +42,7 @@ export default function Overview() {
       for (const seat of c.seats) { const v = seatMap.get(`${c.id}:${seat.name}`); if (v?.status === "taken") t++; else if (v?.status === "pending") p++; }
       return { id: c.id, total: c.seats.length, taken: t, pending: p };
     });
-    const cats = content.categories.map((c) => ({ name: c.name, n: st.filter((x) => x.r.category === c.id && x.s !== "expired" && x.s !== "rejected" && x.s !== "cancelled").length }));
+    const cats = ["Delegates","Observers"].map((name) => ({ name, n: st.filter((x) => (x.r.committee === "Observer") === (name === "Observers") && x.s !== "expired" && x.s !== "rejected" && x.s !== "cancelled").length }));
     const institutions = new Set(regs.map((r) => r.institution.trim().toLowerCase())).size;
     return { total: regs.length, paid: paid.length, verify: by("proof_submitted"), awaiting: by("pending_payment"), revenue, outstanding, totalSeats, taken, held, days, committees, cats, institutions };
   }, [regs, content, effectiveStatus, seatMap]);
@@ -91,7 +91,7 @@ export default function Overview() {
               </li>
             ))}
           </ul>
-          <p className="mt-6 font-semibold">By category</p>
+          <p className="mt-6 font-semibold">By participation type</p>
           <div className="mt-3 space-y-2">
             {s.cats.map((c) => {
               const tot = Math.max(1, s.cats.reduce((a, x) => a + x.n, 0));

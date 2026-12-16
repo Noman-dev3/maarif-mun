@@ -14,6 +14,7 @@ create table public.registrations (
   age smallint check (age between 1 and 120),
   full_name text not null check (char_length(full_name) between 2 and 120), email text not null check (char_length(email) <= 254),
   whatsapp text not null check (char_length(whatsapp) <= 32), institution text not null check (char_length(institution) <= 160),
+  policies_accepted_at timestamptz, policy_version text, accepted_policies jsonb,
   category text not null, reg_type text not null, committee text not null, seat text not null,
   experience text check (char_length(experience) <= 2000),
   status text not null default 'pending_payment' check (status in ('pending_payment','proof_submitted','paid','rejected','expired','cancelled')),

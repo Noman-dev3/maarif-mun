@@ -1,6 +1,7 @@
 import CinematicIntro from "@/components/intro/CinematicIntro";
+import { Fees, Resources } from "@/components/site/Resources";
 import Header from "@/components/site/Header";
-import { About, Advisers, Faq, Footer, Overview } from "@/components/site/Sections";
+import { About, Faq, Footer, Overview } from "@/components/site/Sections";
 import Committees from "@/components/site/Committees";
 import Schedule from "@/components/site/Schedule";
 import Registration from "@/components/site/Registration";
@@ -17,13 +18,14 @@ export default function Home() {
       <main id="top">
         <CinematicIntro />
         <Overview />
-        <About />
+        <Fees />
         <Committees />
+        <About />
         <Schedule />
-        <Advisers />
+        <Resources />
         <Registration />
-        <Contact />
         <Faq />
+        <Contact />
       </main>
       <Footer />
     </SiteProvider>

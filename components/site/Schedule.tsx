@@ -37,7 +37,7 @@ export default function Schedule() {
   const days = day === "all" ? schedule : [schedule[day] ?? schedule[0]].filter(Boolean);
   if (!sections.schedule) return null;
   return (
-    <section id="schedule" className="bg-white py-24 md:py-32" aria-labelledby="sch-title">
+    <section id="schedule" className="bg-white py-14" aria-labelledby="sch-title">
       <div className="wrap grid gap-12 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-20">
         <div className="lg:sticky lg:top-28 lg:self-start">
           <SectionHead id="sch-title" title={texts.scheduleTitle} lede={texts.scheduleLede} />

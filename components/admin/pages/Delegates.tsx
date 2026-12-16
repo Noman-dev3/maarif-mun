@@ -13,8 +13,8 @@ const csvCell = (v: unknown) => {
 };
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
-  const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Category", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
-  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.category, r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
+  const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Experience", "Admin notes"];
+  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
   const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -29,7 +29,6 @@ export default function Delegates({ param }: { param?: string }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(initialStatus);
   const [committee, setCommittee] = useState("");
-  const [category, setCategory] = useState("");
   const [sort, setSort] = useState<"new" | "old" | "name">("new");
   const openRef = param && !param.startsWith("status:") ? param : undefined;
   const open = regs.find((r) => r.ref === openRef) ?? null;
@@ -41,10 +40,10 @@ export default function Delegates({ param }: { param?: string }) {
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     const list = regs.filter((r) =>
-      (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee) && (!category || r.category === category) &&
+      (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee) &&
       (!t || [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee].some((v) => v.toLowerCase().includes(t))));
     return [...list].sort((a, b) => sort === "name" ? a.full_name.localeCompare(b.full_name) : sort === "old" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
-  }, [regs, q, status, committee, category, sort, effectiveStatus]);
+  }, [regs, q, status, committee, sort, effectiveStatus]);
 
   return (
     <>
@@ -55,7 +54,6 @@ export default function Delegates({ param }: { param?: string }) {
           <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, email, reference, school…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
           <Select value={committee} onChange={(e) => setCommittee(e.target.value)} aria-label="Committee"><option value="">All committees</option><option value="Observer">Observers</option>{content.committees.map((c) => <option key={c.id}>{c.id}</option>)}</Select>
-          <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category"><option value="">All categories</option>{content.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option></Select>
         </div>
         <div className="overflow-x-auto">
@@ -68,7 +66,7 @@ export default function Delegates({ param }: { param?: string }) {
                 <tr key={r.id} onClick={() => go("delegates", r.ref)} className="cursor-pointer hover:bg-mist/70">
                   <td className="px-4 py-3"><p className="font-semibold">{r.full_name}</p><p className="text-[12px] text-mute">{r.ref} · {r.email}</p></td>
                   <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.seat}</p></td>
-                  <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.category.replace(" Category", "")} · {r.reg_type}</p></td>
+                  <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.reg_type}</p></td>
                   <td className="tnum px-4 py-3">{r.amount ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
                   <td className="px-4 py-3"><Badge status={effectiveStatus(r)} /></td>
                   <td className="whitespace-nowrap px-4 py-3 text-mute">{fmtDate(r.created_at)}</td>
@@ -163,7 +161,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {row("Email", <a className="text-teal" href={`mailto:${reg.email}`}>{reg.email}</a>)}
             {row("WhatsApp", <a className="text-teal" href={`https://wa.me/${wa.startsWith("0") ? "92" + wa.slice(1) : wa}`} target="_blank" rel="noopener noreferrer">{reg.whatsapp}</a>)}
             {row("Institution", reg.institution)}
-            {row("Category", reg.category)}
+            {row("Policies accepted", reg.policies_accepted_at ? new Date(reg.policies_accepted_at).toLocaleString("en-GB") : "No acknowledgement recorded")}
             {row("Age", reg.age)}
             {row("Type", reg.reg_type)}
             {row("Committee", reg.committee)}

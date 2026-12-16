@@ -27,7 +27,8 @@ const SiteCtx = createContext<Ctx>({ content: defaultContent, settings: defaultS
 /** Deep-merges CMS data over the built-in defaults (arrays are replaced as a whole). */
 export function mergeContent<T>(base: T, over: unknown): T {
   if (over === null || over === undefined) return base;
-  if (Array.isArray(base) || typeof base !== "object" || base === null) return (typeof over === typeof base || base === null ? over : base) as T;
+  if (Array.isArray(base)) return Array.isArray(over) ? over as T : base;
+  if (typeof base !== "object" || base === null) return (typeof over === typeof base || base === null ? over : base) as T;
   if (typeof over !== "object" || Array.isArray(over)) return base;
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
   for (const [k, v] of Object.entries(over as Record<string, unknown>)) out[k] = k in out ? mergeContent(out[k], v) : v;
@@ -56,13 +57,10 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
       if (!alive) return;
       if (c.data?.data) {
         const merged = mergeContent(defaultContent, c.data.data);
-        const delegation = defaultContent.faqs.find((f) => f.q === "Can a school or university register a delegation?");
-        if (delegation) merged.faqs = merged.faqs.map((f) =>
-          f.q === delegation.q && f.a.startsWith("Yes. Choose “Delegation” as the registration type") ? delegation : f);
         setContent(merged);
       }
-      if (s.data?.data) setSettings(mergeContent(defaultSettings, s.data.data));
-      setLive(!c.error);
+      if (c.data?.data && s.data?.data) setSettings(mergeContent(defaultSettings, s.data.data));
+      setLive(!!c.data?.data && !!s.data?.data);
       await refreshSeats();
     })();
     const id = window.setInterval(refreshSeats, 60_000);
