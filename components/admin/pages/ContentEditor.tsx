@@ -16,6 +16,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
   {id:"overview",label:"Overview & gallery headings",keys:["highlights"]},
   {id:"fees",label:"Eligibility & fee labels",keys:["fees"],note:"Set amounts and early-bird dates in Payments."},
   {id:"registration",label:"Registration & observers",keys:["participation","registrationSteps","allocationPolicy"]},
+  {id:"institutions",label:"Institutional delegations",keys:["institutional"]},
   {id:"payment",label:"Payment page",keys:["paymentCopy"],note:"Bank accounts, instructions and receipt settings are managed in Payments."},
   {id:"footer",label:"Footer & creator",keys:["footer"]},
   { id: "texts", label: "Page headings & text", keys: ["texts"] },

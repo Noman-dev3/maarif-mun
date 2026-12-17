@@ -1,5 +1,5 @@
 // Public (secret link): read a registration's payment status, upload a receipt.
-import { CORS, fail, json, notifyAdmins, ADMIN_DETAILS, REG_COLUMNS, type Reg, safeEqual, service, sha256 } from "../_shared/core.ts";
+import { CORS, fail, json, sendTemplate, notifyAdmins, ADMIN_DETAILS, REG_COLUMNS, type Reg, safeEqual, service, sha256 } from "../_shared/core.ts";
 
 const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/pdf": "pdf" };
 
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     }
     return json({
       paymentDetails, ok: true, ref: g.ref, name: g.full_name, committee: g.committee, seat: g.seat, category: g.category, regType: g.reg_type,
-      institution: g.institution, status, amount: g.amount, currency: g.currency, holdUntil: g.hold_expires_at,
+      team: g.delegation?.members.map(({committee,seat,name})=>({committee,seat,name})), institution: g.institution, status, amount: g.amount, currency: g.currency, holdUntil: g.hold_expires_at,
       proofSubmittedAt: g.proof_submitted_at, createdAt: g.created_at,
     });
   }
@@ -80,7 +80,8 @@ Deno.serve(async (req) => {
       await a.db.storage.from("payment-proofs").remove([path]);
       return fail("Please refresh to check your latest payment status.", error ? 500 : 409);
     }
-    const p = notifyAdmins(a.db, saved as Reg, "proofSubmitted", note ? `Delegate note: ${note}` : "");
+    const notice = notifyAdmins(a.db, saved as Reg, "proofSubmitted", note ? `Delegate note: ${note}` : "");
+    const p=Promise.allSettled([notice,...(saved.delegation?[sendTemplate(a.db,saved as Reg,"receipt")]:[])]);
     // deno-lint-ignore no-explicit-any
     const rt = (globalThis as any).EdgeRuntime;
     if (rt?.waitUntil) rt.waitUntil(p); else await p;

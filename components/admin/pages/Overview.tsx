@@ -20,10 +20,11 @@ export default function Overview() {
   const seatMap = useSeatMap();
 
   const s = useMemo(() => {
+    const size = (r:typeof regs[number])=>r.delegation?7:1;
     const st = regs.map((r) => ({ r, s: effectiveStatus(r) }));
     const by = (k: string) => st.filter((x) => x.s === k).length;
     const paid = st.filter((x) => x.s === "paid");
-    const revenue = paid.reduce((a, x) => a + Number(x.r.amount ?? 0), 0);
+    const revenue = st.filter(x=>x.s==="paid" || (x.s==="cancelled" && x.r.delegation && x.r.verified_at)).reduce((a, x) => a + Number(x.r.amount ?? 0), 0);
     const outstanding = st.filter((x) => x.s === "pending_payment" || x.s === "proof_submitted").reduce((a, x) => a + Number(x.r.amount ?? 0), 0);
     const totalSeats = content.committees.reduce((a, c) => a + c.seats.length, 0);
     let taken = 0, held = 0;
@@ -36,15 +37,15 @@ export default function Overview() {
       const key = d.toISOString().slice(0, 10);
       days.push({ d: key, n: 0, label: d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) });
     }
-    for (const r of regs) { const k = r.created_at.slice(0, 10); const x = days.find((y) => y.d === k); if (x) x.n++; }
+    for (const r of regs) { const k = r.created_at.slice(0, 10); const x = days.find((y) => y.d === k); if (x) x.n+=size(r); }
     const committees = content.committees.map((c) => {
       let t = 0, p = 0;
       for (const seat of c.seats) { const v = seatMap.get(`${c.id}:${seat.name}`); if (v?.status === "taken") t++; else if (v?.status === "pending") p++; }
       return { id: c.id, total: c.seats.length, taken: t, pending: p };
     });
-    const cats = ["Delegates","Observers"].map((name) => ({ name, n: st.filter((x) => (x.r.committee === "Observer") === (name === "Observers") && x.s !== "expired" && x.s !== "rejected" && x.s !== "cancelled").length }));
+    const cats = ["Delegates","Observers"].map((name) => ({ name, n: st.filter((x) => (x.r.committee === "Observer") === (name === "Observers") && x.s !== "expired" && x.s !== "rejected" && x.s !== "cancelled").reduce((n,x)=>n+size(x.r),0) }));
     const institutions = new Set(regs.map((r) => r.institution.trim().toLowerCase())).size;
-    return { total: regs.length, paid: paid.length, verify: by("proof_submitted"), awaiting: by("pending_payment"), revenue, outstanding, totalSeats, taken, held, days, committees, cats, institutions };
+    return { total: regs.reduce((n,r)=>n+size(r),0), paid: paid.reduce((n,x)=>n+size(x.r),0), verify: by("proof_submitted"), awaiting: by("pending_payment"), revenue, outstanding, totalSeats, taken, held, days, committees, cats, institutions };
   }, [regs, content, effectiveStatus, seatMap]);
 
   const max = Math.max(1, ...s.days.map((d) => d.n));
@@ -64,7 +65,7 @@ export default function Overview() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Registrations" value={s.total} sub={`${s.institutions} institution${s.institutions === 1 ? "" : "s"}`} />
-        <Stat label="Confirmed registrations" value={s.paid} tone="text-teal" sub={`${s.awaiting} awaiting payment`} />
+        <Stat label="Confirmed participants" value={s.paid} tone="text-teal" sub={`${s.awaiting} awaiting payment`} />
         <Stat label="Revenue verified" value={money(s.revenue, cur)} sub={`${money(s.outstanding, cur)} outstanding`} />
         <Stat label="Seats filled" value={`${fill}%`} sub={`${s.taken} taken · ${s.held} held · ${s.totalSeats} total`} />
       </div>

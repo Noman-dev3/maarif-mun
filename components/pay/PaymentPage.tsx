@@ -6,6 +6,7 @@ import { callFn, publicFile } from "@/lib/supabase";
 import { CopyButton, Logo, waLink, WhatsAppIcon } from "@/components/site/ui";
 
 type Reg = {
+ team?:{committee:string;name:string;seat:string}[];
   paymentDetails?: Pick<PublicSettings, "instructions" | "accounts" | "qrUrl"> | null;
   ref: string; name: string; committee: string; seat: string; regType: string; institution: string;
   status: "pending_payment" | "proof_submitted" | "paid" | "rejected" | "expired" | "cancelled";
@@ -146,17 +147,18 @@ function PaymentView({ link }: { link: string | null }) {
               })}
             </ol>
 
+            {reg.team && <section className="mb-5 rounded-2xl bg-white p-6"><h2 className="font-semibold">Institutional delegation · {reg.ref}</h2><p>One collective payment for all seven delegates. A receipt requires manual verification.</p>{reg.team.map(m=><p className="mt-2 break-words text-sm" key={m.committee}>{m.committee} · {m.seat} · {m.name}</p>)}</section>}
             {reg.status === "paid" ? (
               <div className="mx-auto max-w-xl overflow-hidden rounded-3xl bg-navy text-white">
-                <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · {observer ? "Observer" : "Delegate"} pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
+                <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · {reg.team?"Delegation":observer ? "Observer" : "Delegate"} pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
                 <div className="p-6"><p className="text-3xl font-semibold tracking-tight">{reg.name}</p><p className="mt-1 text-white/70">{reg.institution}</p>
-                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
+                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [reg.team?"Common country":observer ? "Registration" : "Seat", reg.team?reg.team[0].seat:observer ? reg.regType : reg.seat], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
                 <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your registration is confirmed. Check your email for confirmation. See you on {conference.dates}.</p>
               </div>
             ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (
               <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
                 <p className="text-2xl font-semibold tracking-tight">{reg.status === "expired" ? "Your payment window has expired" : "This registration is closed"}</p>
-                <p className="mt-2 text-slate">{reg.status === "expired" ? observer ? "Please register again or contact the Secretariat." : `The hold on ${reg.seat} (${reg.committee}) ended before payment was received. Register again if the seat is still open, or contact the Secretariat.` : "Please contact the Secretariat about this registration."}</p>
+                <p className="mt-2 text-slate">{reg.status === "expired" ? observer || reg.team ? "Please register again or contact the Secretariat." : `The hold on ${reg.seat} (${reg.committee}) ended before payment was received. Register again if the seat is still open, or contact the Secretariat.` : "Please contact the Secretariat about this registration."}</p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <a className="btn btn-line" href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/#register`}>Register again</a>
                   {sg && <a className="btn btn-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN registration ${reg.ref}.`)} target="_blank" rel="noopener noreferrer"><WhatsAppIcon /> Contact</a>}
@@ -172,7 +174,7 @@ function PaymentView({ link }: { link: string | null }) {
                   <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-mist p-5">
                     <div><p className="text-sm text-mute">Amount</p><p className="tnum text-2xl font-semibold tracking-tight">{amount ?? "As advised by the Secretariat"}</p></div>
                     <div><p className="text-sm text-mute">Payment reference</p><p className="flex items-center gap-2 text-lg font-semibold">{reg.ref}<CopyButton value={reg.ref} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-medium" /></p></div>
-                    {reg.status === "pending_payment" && reg.holdUntil && <div><p className="text-sm text-mute">Seat held for</p><p className="text-lg font-semibold text-[#8a6418]"><HoldTimer until={reg.holdUntil} /></p></div>}
+                    {(reg.status === "pending_payment" || (reg.team && reg.status === "proof_submitted")) && reg.holdUntil && <div><p className="text-sm text-mute">Seat held for</p><p className="text-lg font-semibold text-[#8a6418]"><HoldTimer until={reg.holdUntil} /></p></div>}
                   </div>
 
                   {!accounts.length && !qr && (
@@ -211,7 +213,7 @@ function PaymentView({ link }: { link: string | null }) {
                       <div role="status">
                         <span className="inline-flex rounded-full bg-gold-l px-3 py-1 text-sm font-semibold text-[#8a6418]">Under verification</span>
                         <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">{paymentCopy.received}</h2>
-                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. {paymentCopy.review} Your registration is on hold meanwhile.</p>
+                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. {paymentCopy.review} {reg.team ? "All seven places remain on hold until the payment deadline. Contact the Secretariat if verification is still pending near that time." : "Your registration is on hold meanwhile."}</p>
                         <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setResult({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
                       </div>
                     ) : (
@@ -236,7 +238,7 @@ function PaymentView({ link }: { link: string | null }) {
                   <section className="rounded-3xl bg-white p-6">
                     <p className="text-sm text-mute">Your registration</p>
                     <p className="mt-1 text-lg font-semibold">{reg.name}</p>
-                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [reg.team?"Common country":observer ? "Registration" : "Seat", reg.team?reg.team[0].seat:observer ? reg.regType : reg.seat], ["Type", reg.regType]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
                     <p className="mt-4 border-t border-line pt-4 text-sm text-slate">Bookmark this page — the same link is in your email. Questions? {sg && <a className="font-semibold text-teal" href={waLink(sg.wa, `Assalam o Alaikum, about my MAARIF MUN payment ${reg.ref}.`)} target="_blank" rel="noopener noreferrer">Message {sg.name}</a>}</p>
                   </section>
                 </aside>

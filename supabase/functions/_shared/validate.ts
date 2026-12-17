@@ -129,3 +129,25 @@ export function studentNumberError(value: string): string {
     return "Use the registration number on your school record, including at least one digit.";
   return "";
 }
+
+export const sharedRooms = ["UNSC","UNHRC","WHO","UNW"];
+export const rooms = [...sharedRooms,"FIFA","PNA","CC"];
+export type Member = {committee:string;seat:string;name:string;age:number;number:string};
+export type Team = {name:string; members:Member[]};
+export function teamProblem(team:Team,school:boolean){
+ if(!team || typeof team.name!=="string" || team.name.length>100 || /[\r\n]/.test(team.name) || !Array.isArray(team.members)||team.members.length!==7)return "Enter a delegation of seven students.";
+ const names=new Set(),numbers=new Set();
+ for(const [i,m] of team.members.entries()){
+ if(!m || m.committee!==rooms[i] || typeof m.seat!=="string" || !m.seat.trim() || (i<4 && m.seat!==team.members[0].seat))return "Check the allocation for "+rooms[i]+".";
+ if(typeof m.name!=="string"||m.name.length>120||nameError(m.name)||!Number.isInteger(m.age)||m.age<12||m.age>20)return rooms[i]+": Enter a full name and age from 12 to 20.";
+ const key=tidy(m.name).toLowerCase()+"|"+m.age;
+ if(names.has(key))return "Each delegate must be a different student.";
+ names.add(key);
+ if(typeof m.number!=="string"|| (school && (studentNumberError(m.number)||numbers.has(m.number.trim().toLowerCase()))) || (!school && m.number))return rooms[i]+": Check the student registration number.";
+ numbers.add(m.number.trim().toLowerCase());
+ }
+ return "";
+}
+export function cleanTeam(team:Team):Team {
+ return {name:tidy(team.name),members:team.members.map(({name,age,committee,seat,number})=>({name:tidy(name),age,committee,seat,number:number.trim()}))};
+}

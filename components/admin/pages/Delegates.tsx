@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { normalisePhone } from "@/supabase/functions/_shared/validate";
 import { callFn, supabase } from "@/lib/supabase";
-import { useData, type Registration } from "../data";
+import { Roster } from "@/components/site/Institutional";
+import { useData,useSeatMap, type Registration } from "../data";
 import { go } from "../nav";
 import { Badge, Btn, Card, Drawer, Empty, fmtDate, Icon, Input, Modal, money, PageHead, Select, STATUS, Textarea, useToast } from "../ui";
 
@@ -16,7 +17,7 @@ function WhatsAppNumber({ value }: { value: string }) {
     onClick={event => event.stopPropagation()}>{value}</a>;
 }
 
-const sources = { cash: "Cash", whatsapp: "WhatsApp receipt", upload: "Website upload" } as const;
+const sources = { bank:"Bank transfer",cash: "Cash", whatsapp: "WhatsApp receipt", upload: "Website upload" } as const;
 type Source = keyof typeof sources;
 
 const csvCell = (v: unknown) => {
@@ -25,8 +26,8 @@ const csvCell = (v: unknown) => {
 };
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
-  const head = ["Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes"];
-  const lines = rows.map((r) => [r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(","));
+  const head = ["Delegation name","Student","Student age","Student number","Member committee","Allocation","Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes"];
+  const lines = rows.flatMap((r) => (r.delegation?.members??[null]).map((m,i) => [r.delegation?.name,m?.name,m?.age,m?.number,m?.committee,m?.seat,r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, i?"":r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(",")));
   const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -35,8 +36,9 @@ function exportCsv(rows: Registration[], status: (r: Registration) => string) {
   URL.revokeObjectURL(a.href);
 }
 
-export default function Delegates({ param }: { param?: string }) {
-  const { regs, content, effectiveStatus, loading } = useData();
+export default function Delegates({ param,teams=false }: { param?: string;teams?:boolean }) {
+  const { regs:all, content, effectiveStatus, loading } = useData();
+  const regs=useMemo(()=>teams?all.filter(r=>r.delegation):all,[teams,all]);
   const initialStatus = param?.startsWith("status:") ? param.slice(7) : "";
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(initialStatus);
@@ -53,15 +55,15 @@ export default function Delegates({ param }: { param?: string }) {
     const t = q.trim().toLowerCase();
     const phone = /^[+\d ().-]+$/.test(t) ? (normalisePhone(t) || t).replace(/\D/g, "") : "";
     const list = regs.filter((r) =>
-      (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee) &&
+      (!status || effectiveStatus(r) === status) && (!committee || r.committee === committee || r.delegation?.members.some(m=>m.committee===committee)) &&
       (!t || (phone && (normalisePhone(r.whatsapp) || r.whatsapp).replace(/\D/g, "").includes(phone)) ||
-        [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee].some((v) => v.toLowerCase().includes(t))));
+        [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee,JSON.stringify(r.delegation??"")].some((v) => v.toLowerCase().includes(t))));
     return [...list].sort((a, b) => sort === "name" ? a.full_name.localeCompare(b.full_name) : sort === "old" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
   }, [regs, q, status, committee, sort, effectiveStatus]);
 
   return (
     <>
-      <PageHead title="Delegates & observers" sub={`${regs.length} registrations · ${regs.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
+      <PageHead title={teams?"Institutional Delegations":"Delegates & observers"} sub={`${regs.length} registrations · ${regs.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
         actions={<Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
@@ -77,11 +79,11 @@ export default function Delegates({ param }: { param?: string }) {
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
-                <tr key={r.id} onClick={() => go("delegates", r.ref)} className="cursor-pointer hover:bg-mist/70">
+                <tr key={r.id} onClick={() => go(teams?"teams":"delegates", r.ref)} className="cursor-pointer hover:bg-mist/70">
                   <td className="px-4 py-3"><p className="font-semibold">{r.full_name}</p><p className="text-[12px] text-mute">{r.ref} · {r.email}</p>
                     <p className="mt-0.5 text-[13px]"><span className="text-mute">WhatsApp </span><WhatsAppNumber value={r.whatsapp} /></p>
                   </td>
-                  <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.seat}</p></td>
+                  <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.delegation?r.delegation.members[0].seat:r.seat}</p></td>
                   <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.reg_type}</p></td>
                   <td className="tnum px-4 py-3">{r.amount ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
                   <td className="px-4 py-3"><Badge status={effectiveStatus(r)} /></td>
@@ -93,7 +95,7 @@ export default function Delegates({ param }: { param?: string }) {
           {!rows.length && <Empty title={loading ? "Loading…" : "No delegates match"} text={loading ? undefined : "Try clearing the filters."} />}
         </div>
       </Card>
-      <Detail key={open?.id} reg={open} onClose={() => go("delegates", status ? `status:${status}` : undefined)} />
+      <Detail key={open?.id} reg={open} onClose={() => go(teams?"teams":"delegates", status ? `status:${status}` : undefined)} />
     </>
   );
 }
@@ -101,6 +103,11 @@ export default function Delegates({ param }: { param?: string }) {
 function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => void }) {
   const { effectiveStatus, can, reload, settings } = useData();
   const toast = useToast();
+  const {content}=useData();
+  const seatMap=useSeatMap();
+  const [draft,setDraft]=useState(reg?.delegation);
+  const [editVersion,setEditVersion]=useState(reg?.updated_at);
+  const [editing,setEditing]=useState(false);
   const [proof, setProof] = useState<{ url: string; pdf: boolean } | null>(null);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState("");
@@ -129,6 +136,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
     const r = await callFn<{ email?: { ok: boolean; error?: string; skipped?: boolean } }>("admin", { action, id: reg.id, ...extra }, { auth: true });
     setBusy("");
     if (!r.ok) return toast(r.error, "err");
+    if(action==="editTeam")setEditing(false);
     const e = r.email;
     toast(e && !e.ok && !e.skipped ? `${okText}. Email not sent: ${e.error}` : okText, e && !e.ok && !e.skipped ? "err" : "ok");
     await reload();
@@ -147,20 +155,32 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
         {can("admin") && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-mist p-3">
             {payable && <Btn variant="primary" disabled={!!busy} onClick={() => { setSource(""); setConfirm(true); }}><Icon name="check" className="h-4 w-4" />Confirm payment</Btn>}
-            {st !== "rejected" && st !== "paid" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
+            {st !== "rejected" && st !== "paid" && st !== "cancelled" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
             {(st === "expired" || st === "rejected") && <Btn variant="line" disabled={!!busy} onClick={() => act("reopen", { hours: settings.holdHours }, "Seat hold reopened")}><Icon name="refresh" className="h-4 w-4" />Reopen hold</Btn>}
             <Select className="!h-10 !w-auto" defaultValue="" aria-label="Resend email" onChange={(e) => { const t = e.target.value; e.target.value = ""; if (t) void act("resend", { template: t }, "Email sent"); }}>
-              <option value="">Resend email…</option><option value="received">Registration received</option><option value="confirmed">Seat confirmed</option><option value="rejected">Payment not verified</option>
+              <option value="">Resend email…</option>{payable && <option value="received">Registration received</option>}{st==="paid" && <option value="confirmed">Seat confirmed</option>}{st==="rejected" && <option value="rejected">Payment not verified</option>}
             </Select>
-            <label className="ml-auto flex items-center gap-2 text-[13px] text-slate"><input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} className="accent-[#00897b]" />Email the delegate</label>
+            <label className="ml-auto flex items-center gap-2 text-[13px] text-slate"><input type="checkbox" checked={!!reg.delegation || mail} disabled={!!reg.delegation} onChange={(e) => setMail(e.target.checked)} className="accent-[#00897b]" />Email the delegate</label>
           </div>
         )}
 
+        {reg.delegation && <section className="space-y-3">
+          <h3 className="font-semibold">{reg.delegation.name||reg.institution} · {reg.reg_type==="School Delegate"?"Maarif":"Non-Maarif"}</h3>
+          <p>Head · {reg.full_name} · {reg.email} · {reg.whatsapp}</p>
+          <p>Common country · {reg.delegation.members[0].seat}</p>
+          {editing&&draft?<><Roster team={draft} change={setDraft} school={reg.reg_type==="School Delegate"} committees={content.committees.map(c=>({...c,seats:c.seats.filter(s=>{const held=seatMap.get(c.id+":"+s.name);return !held||held.reg?.id===reg.id||held.status==="available"})}))}/>
+          <Btn disabled={!!busy} onClick={()=>act("editTeam",{team:draft,version:editVersion},"Roster updated")}>Save all seven</Btn>
+          <Btn onClick={()=>setEditing(false)}>Discard edits</Btn></>:<>
+          {reg.delegation.members.map(m=><p className="break-words border-b border-line pb-2 text-sm" key={m.committee}><strong>{m.committee} · {m.seat}</strong><br/>{m.name} · Age {m.age} {m.number&&"· "+m.number}</p>)}
+          {can("admin")&& (payable||st==="paid")&&<Btn disabled={!!busy} onClick={()=>{setDraft(reg.delegation);setEditVersion(reg.updated_at);setEditing(true)}}>Edit members & allocations</Btn>}
+          {can("admin")&&st!=="cancelled"&&<Btn variant="danger" disabled={!!busy} onClick={()=>{if(window.confirm("Cancel "+reg.ref+" and release all seven seats? No refund will be issued automatically."))void act("cancelTeam",{version:reg.updated_at},"Delegation cancelled")}}>Cancel delegation</Btn>}
+          </>}
+        </section>}
         <section>
           <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Payment</p>
           <dl className="divide-y divide-line">
             {row("Amount", reg.amount ? money(Number(reg.amount), reg.currency ?? "PKR") : "Not set")}
-            {st === "pending_payment" && row("Seat held until", fmtDate(reg.hold_expires_at))}
+            {(st === "pending_payment" || (reg.delegation && payable)) && row("Seat held until", fmtDate(reg.hold_expires_at))}
             {row("Receipt uploaded", fmtDate(reg.proof_submitted_at))}
             {reg.payment_note && row("Delegate note", reg.payment_note)}
             {reg.confirmation_source && row("Confirmed via", sources[reg.confirmation_source])}
@@ -182,10 +202,10 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {row("Institution", reg.institution)}
             {reg.maarif_student_number && row("Maarif student registration number", reg.maarif_student_number)}
             {row("Policies accepted", reg.policies_accepted_at ? new Date(reg.policies_accepted_at).toLocaleString("en-GB") : "No acknowledgement recorded")}
-            {row("Age", reg.age)}
+            {!reg.delegation && row("Age", reg.age)}
             {row("Type", reg.reg_type)}
             {row("Committee", reg.committee)}
-            {row("Seat", reg.seat)}
+            {!reg.delegation && row("Seat", reg.seat)}
             {row("Registered", fmtDate(reg.created_at))}
             {row("Experience", <span className="whitespace-pre-line font-normal">{reg.experience}</span>)}
           </dl>
@@ -212,21 +232,22 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
 
       <Modal open={confirm && payable && can("admin")} onClose={() => !busy && setConfirm(false)} title="Confirm payment">
         <p className="font-semibold">{reg.full_name} · {reg.ref}</p>
-        <p className="mt-1 text-sm">{reg.committee === "Observer" ? "Observer" : reg.committee + " · " + reg.seat} · {reg.amount != null ? money(Number(reg.amount), reg.currency ?? "PKR") : "Amount not set"}</p>
+        <p className="mt-1 text-sm">{reg.delegation?"Seven delegates":reg.committee === "Observer" ? "Observer" : reg.committee + " · " + reg.seat} · {reg.amount != null ? money(Number(reg.amount), reg.currency ?? "PKR") : "Amount not set"}</p>
         <label className="mt-4 block text-sm font-medium">Payment confirmation source
           <Select value={source} disabled={!!busy} onChange={e => setSource(e.target.value as Source | "")} className="mt-1 w-full">
             <option value="">Select a source</option>
+            <option value="bank">Bank transfer</option>
             <option value="cash">Cash</option>
             <option value="whatsapp">WhatsApp receipt</option>
             {reg.proof_path && <option value="upload">Website upload</option>}
           </Select>
         </label>
         <p className="mt-3 text-sm text-slate">{source === "cash" ? "Confirm only after collecting the full fee." : source ? "Check that the full amount reached the account before confirming." : "Cash and WhatsApp payments do not require a website upload."}</p>
-        <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={mail} disabled={!!busy} onChange={e => setMail(e.target.checked)} />Send confirmation email</label>
+        <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!reg.delegation || mail} disabled={!!reg.delegation || !!busy} onChange={e => setMail(e.target.checked)} />Send confirmation email</label>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Btn disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</Btn>
           <Btn variant="primary" disabled={!source || !!busy} onClick={async () => {
-            await act("verify", { source, sendEmail: mail }, "Payment recorded and registration confirmed");
+            await act("verify", { source, sendEmail: mail, version: reg.updated_at }, "Payment recorded and registration confirmed");
             setConfirm(false);
           }}>{busy === "verify" ? "Confirming…" : "Mark paid & confirm"}</Btn>
         </div>

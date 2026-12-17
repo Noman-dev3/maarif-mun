@@ -1,9 +1,10 @@
+import {teamProblem,cleanTeam} from "../_shared/validate.ts";
 // Admin actions. Requires a signed-in admin with MFA (checked by is_admin(), which requires aal2).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 const NEED: Record<string, "admin" | "owner"> = {
-  verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
+  editTeam:"admin",cancelTeam:"admin",verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
   "create-admin": "owner", "set-role": "owner", "remove-admin": "owner",
 };
 
@@ -31,40 +32,58 @@ Deno.serve(async (req) => {
   };
 
   switch (action) {
+    case "editTeam":
+    case "cancelTeam":{
+      const r=await loadReg();
+      if(!r?.delegation || r.status==="cancelled")return fail("Delegation unavailable",409);
+      const cancel=action==="cancelTeam";
+      if(!cancel){
+        const issue=teamProblem(b.team,r.reg_type==="School Delegate");
+        if(issue)return fail(issue);
+        if(!["pending_payment","proof_submitted","paid"].includes(r.status))return fail("Registration closed.");
+      }
+      const {data,error}=await user.from("registrations").update(cancel?{status:"cancelled"}:{delegation:cleanTeam(b.team)}).eq("id",r.id).eq("status",r.status).eq("updated_at",b.version).select("id").maybeSingle();
+      if(error||!data)return fail("Refresh and check seats, student identities and status.",409);
+      return json({ok:true});
+    }
     case "verify": {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
       if (!["pending_payment", "proof_submitted"].includes(r.status) ||
-          (r.status === "pending_payment" && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
+          ((r.status === "pending_payment" || r.delegation) && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
         return fail("This registration is already confirmed or closed. Refresh and check the hold.", 409);
       }
       const source = b.source ?? (r.status === "proof_submitted" ? "upload" : "");
-      if (source !== "cash" && source !== "whatsapp" && source !== "upload")
+      if (source !== "bank" && source !== "cash" && source !== "whatsapp" && source !== "upload")
         return fail("Choose a payment confirmation source. Refresh if the option is missing.");
       // Use the signed-in admin for the audit trail. Only one confirmation may win.
       let update = user.from("registrations").update({
         status: "paid", verified_at: new Date().toISOString(), verified_by: me.user.id, confirmation_source: source,
       }).eq("id", r.id).eq("status", r.status);
+      if (r.delegation) {
+        if(typeof b.version !== "string" || !b.version) return fail("Refresh the delegation before confirming.",409);
+        update = update.eq("updated_at", b.version);
+      }
       if (source === "upload") update = update.not("proof_path", "is", null);
       const { data: saved, error } = await update.select("id").maybeSingle();
       if (error || !saved) return fail("Could not confirm. Check the payment source and refresh the registration.", 409);
-      const mail = b.sendEmail === false ? { ok: true, skipped: true } : await sendTemplate(db, { ...r, status: "paid" }, "confirmed");
+      const mail = b.sendEmail === false && !r.delegation ? { ok: true, skipped: true } : await sendTemplate(db, { ...r, status: "paid" }, "confirmed");
       return json({ ok: true, email: mail });
     }
     case "reject": {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
-      if (r.status === "paid") return fail("This registration is already confirmed.", 409);
+      if (r.status === "paid" || r.status === "cancelled") return fail("This registration is confirmed or cancelled.", 409);
       const reason = String(b.reason ?? "").slice(0, 500);
       const { error } = await user.from("registrations").update({ status: "rejected", admin_notes: reason || null }).eq("id", r.id).eq("status", r.status).select("id").single();
       if (error) return fail(error.message, 400);
-      const mail = b.sendEmail === false ? { ok: true, skipped: true } : await sendTemplate(db, r, "rejected", { reason });
+      const mail = b.sendEmail === false && !r.delegation ? { ok: true, skipped: true } : await sendTemplate(db, r, "rejected", { reason });
       return json({ ok: true, email: mail });
     }
     case "reopen": {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
-      if (r.status === "paid") return fail("This registration is already confirmed.", 409);
+      if (r.status === "paid" || r.status === "cancelled") return fail("This registration is confirmed or cancelled.", 409);
       const hours = Math.min(Math.max(Number(b.hours ?? 48), 1), 720);
       const { error } = await user.from("registrations").update({ status: "pending_payment", hold_expires_at: new Date(Date.now() + hours * 3600_000).toISOString() }).eq("id", r.id).eq("status", r.status).select("id").single();
       if (error) return fail(error.code === "23505" ? error.message.includes("active_email") ? "This email already has another active registration." : "That seat has been claimed by someone else in the meantime." : error.message, 409);
@@ -74,11 +93,13 @@ Deno.serve(async (req) => {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
       const t = String(b.template ?? "");
+      if(t==="rejected" && r.status!=="rejected")return fail("This payment has not been rejected.");
+      if(t==="confirmed" && r.status!=="paid")return fail("Payment has not been confirmed.");
       if (!["received", "confirmed", "rejected"].includes(t)) return fail("Unknown template");
       let paymentLink = "";
       if (t === "received") {
         if (!["pending_payment", "proof_submitted"].includes(r.status) ||
-            (r.status === "pending_payment" && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
+            ((r.status === "pending_payment" || r.delegation) && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
           return fail("Only active registrations awaiting payment or verification can receive a payment link.", 409);
         }
         // Keep the original registration link valid. Only the latest resend is active.
