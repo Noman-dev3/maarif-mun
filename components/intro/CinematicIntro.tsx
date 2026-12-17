@@ -21,7 +21,11 @@ function windowed(t: number, from: number, to: number, ramp = 1.6) {
 type Phase = "loading" | "ready" | "fallback";
 
 export default function CinematicIntro() {
-  const { content: { conference, intro } } = useSite();
+  const {content}=useSite();
+  return content.sections.intro ? <IntroScene/> : null;
+}
+function IntroScene() {
+  const { content: { conference, intro, introControls } } = useSite();
   const captions = CAPTION_WINDOWS.map((w, i) => ({ ...w, ...(intro.captions[i] ?? { kicker: "", title: "", line: "" }) }));
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -208,7 +212,7 @@ export default function CinematicIntro() {
             </button>
           )}
           <button type="button" onClick={skip} className="rounded-full border border-white/25 px-4 py-2 text-sm font-medium text-white/80 transition-colors hover:border-white hover:text-white">
-            {still ? "Enter" : "Skip intro"}
+            {still ? introControls.enter : introControls.skip}
           </button>
         </div>
 

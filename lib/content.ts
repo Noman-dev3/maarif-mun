@@ -28,5 +28,36 @@ export const seatStats = (c: Committee) => ({
 });
 
 
-export const defaultContent = { ...seed, committees: seed.committees as Committee[] };
+export function secureUrl(raw:string) {
+  try {
+    const url=new URL(raw);
+    return url.protocol==="https:" && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
+
+export const defaultContent = { ...seed,
+  sections: {...seed.sections, intro:true, header:true, resources:true, tracking:true, footer:true, floatingWhatsApp:true},
+  navigation: {home:"Home", committees:"Committees", schedule:"Schedule", resources:"Resources", contact:"Contact", register:"Register", registerNow:"Register now", menu:"Menu", close:"Close"},
+  introControls:{enter:"Enter",skip:"Skip intro"},
+  highlights:{datesLabel:"Dates",duration:"three full days",venueLabel:"Venue",city:"Peshawar",committeeLabel:"Committees", eligibilityLabel:"Eligibility", eligibilityNote:"All committees", opening:"Opening gavel",galleryTitle:"From our last conference"},
+  fees:{school:"Maarif delegate",private:"Private delegate",schoolObserver:"Maarif observer",otherObserver:"Other observer", early:"Early bird"},
+  programme:{full:"Full programme",all:"All days", profile:"Ideal delegate", openOnly:"Show open seats only", seatNote:"Select an open seat to start registration. Seats are held temporarily after registration and confirmed after payment verification."},
+  documents:{title:"Delegate resources",policies:"Conference policies",handbook:"Delegate handbook & judging criteria",empty:"Study guides will appear here when published.",track:"Track my registration",help:"Open the private payment link in your registration email or paste it here. Your reference alone cannot open your record.",view:"View status"},
+  institutional:{title:"Institutional delegation",lede:"One head, seven delegates and one payment.",label:"Institutional Delegation",help:"Register seven students from one campus.",description:"A campus may send two delegations of seven students each. Select Institutional Delegation in the registration form. Individual registrations have no campus quota.",cta:"Go to registration"},
+  participation:{prompt:"How would you like to attend?",delegate:"Delegate",delegateHelp:"Choose a committee and represent a country or portfolio.",observer:"Observer",observerHelp:"Watch the debates without taking a committee seat.",observerTitle:"Observer registration",observerLede:"Attend committee debates as an audience member. Observers do not represent a country, speak in debate or vote.",closed:"Online registration is currently closed", feesLink:"Fees & institutional delegations"},
+  paymentCopy:{title:"Complete your payment",upload:"Upload your receipt",received:"Receipt received",submit:"Submit receipt",review:"The Secretariat will verify your payment and email your confirmation."},
+  contactCopy:{venue:"Venue",map:"Open in Google Maps →",sent:"Message sent",reply:"Reply time"},
+  footer:{linksTitle:"Conference",home:"About",registered:"Already registered?",track:"Track your registration",trackNote:"with your private payment link.",credit:"Created by",creator:"Noman",creatorUrl:"https://itsnoman.site"},
+   committees: seed.committees as Committee[] };
 export type SiteContent = typeof defaultContent;
+
+export function navigationLinks({navigation:n, sections:s, footer:f}:SiteContent,footer=false) {
+  return [
+    {href:"#about", label:footer?f.home:n.home, show:true},
+    {href:"#committees",label:n.committees,show:s.committees},
+    {href:"#schedule",label:n.schedule,show:s.schedule},
+    {href:"#resources",label:n.resources,show:s.resources},
+    {href:"#register",label:n.register,show:footer && s.register},
+    {href:"#contact",label:n.contact,show:s.contact}
+  ].filter(link=>link.show && link.label);
+}

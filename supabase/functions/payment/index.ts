@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
   }
 
   if (type.includes("multipart/form-data")) {
+    if (Number(req.headers.get("content-length")) > 6 * 1024 * 1024) return fail("Upload request too large.",413);
     const form = await req.formData().catch(() => null);
     if (!form) return fail("Invalid upload.");
     const a = await authorise(String(form.get("ref") ?? ""), String(form.get("token") ?? ""));
@@ -53,7 +54,17 @@ Deno.serve(async (req) => {
     const ext = TYPES[file.type];
     if (!Object.hasOwn(TYPES, file.type) || !ext || !file.size) return fail("Upload a PNG, JPG, WebP image or a PDF.");
     if (file.size > 5 * 1024 * 1024) return fail("The file is larger than 5 MB.");
-    await a.db.rpc("expire_holds");
+    const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const matches = (offset:number,...signature:number[]) => signature.every((byte,i)=>bytes[offset+i]===byte);
+    const valid = bytes.length>=12 && (
+      (ext==="jpg" && matches(0,255,216,255)) ||
+      (ext==="png" && matches(0,137,80,78,71,13,10,26,10)) ||
+      (ext==="webp" && matches(0,82,73,70,70) && matches(8,87,69,66,80)) ||
+      (ext==="pdf" && matches(0,37,80,68,70,45))
+    );
+    if (!valid) return fail("This file does not match its format. Export the original receipt as JPG, PNG, WebP or PDF.");
+    const { error: expiryError } = await a.db.rpc("expire_holds");
+    if (expiryError) return fail("Cannot check the payment window. Please retry.",503);
     const { data: cur } = await a.db.from("registrations").select("status").eq("id", a.reg.id).single();
     if (!["pending_payment", "proof_submitted"].includes(cur?.status ?? "")) {
       return fail(cur?.status === "expired" ? "Your payment window has expired. Please register again or contact the Secretariat." : "This registration is no longer awaiting payment.", 409);

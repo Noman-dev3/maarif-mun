@@ -37,10 +37,12 @@ function SeatIcon({ seat }: { seat: Seat }) {
 const dot: Record<NonNullable<Seat["status"]>, string> = { available: "bg-teal", pending: "bg-gold", taken: "bg-mute/50" };
 
 function Matrix({ c }: { c: Committee }) {
+  const {content:{programme,sections},settings,seatReady,refreshSeats}=useSite();
   const [openOnly, setOpenOnly] = useState(false);
+  if (!seatReady) return <button type="button" className="btn btn-line mt-5" onClick={refreshSeats}>Check seat availability</button>;
   const seats = openOnly ? c.seats.filter((s) => (s.status ?? "available") === "available") : c.seats;
   const st = seatStats(c);
-  const noun = c.id === "PNA" ? "portfolio" : ["CC", "HCC"].includes(c.id) ? "cabinet seat" : "country";
+
   return (
     <div className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -51,7 +53,7 @@ function Matrix({ c }: { c: Committee }) {
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink">
           <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="h-4 w-4 accent-[#00897b]" />
-          Show open seats only
+          {programme.openOnly}
         </label>
       </div>
       <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${c.id} country matrix`}>
@@ -62,7 +64,7 @@ function Matrix({ c }: { c: Committee }) {
             <li key={s.name}>
               <button
                 type="button"
-                disabled={!open}
+                disabled={!open || !sections.register || !settings.registrationOpen}
                 onClick={() => selectSeat(c.id, s.name)}
                 title={open ? `Request ${s.name} in ${c.id}` : statusNote[st]}
                 className={`group flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${open ? "border-line bg-white hover:border-teal hover:bg-teal-l/40" : "cursor-not-allowed border-line bg-mist"}`}
@@ -81,13 +83,13 @@ function Matrix({ c }: { c: Committee }) {
           );
         })}
       </ul>
-      <p className="mt-4 text-sm text-mute">Select an open {noun} to start your registration with it filled in. Seats are held only after payment is confirmed.</p>
+      <p className="mt-4 text-sm text-mute">{sections.register && settings.registrationOpen ? programme.seatNote : ""}</p>
     </div>
   );
 }
 
 export default function Committees() {
-  const { content: { committees, texts, sections } } = useSite();
+  const { content: { committees, texts, sections, programme },seatReady } = useSite();
   const [active, setActive] = useState(committees[0]?.id ?? "");
   const c = committees.find((x) => x.id === active) ?? committees[0];
   if (!sections.committees || !c) return null;
@@ -112,7 +114,7 @@ export default function Committees() {
                 className={`shrink-0 rounded-full px-5 py-2.5 text-[15px] font-semibold transition-colors ${on ? "bg-navy text-white" : "bg-white text-slate hover:text-ink"}`}
               >
                 {x.id}
-                <span className={`ml-2 text-xs font-medium ${on ? "text-white/60" : "text-mute"}`}>{seatStats(x).available}</span>
+                <span className={`ml-2 text-xs font-medium ${on ? "text-white/60" : "text-mute"}`}>{seatReady ? seatStats(x).available : "…"}</span>
               </button>
             );
           })}
@@ -144,7 +146,7 @@ export default function Committees() {
                 ))}
               </dl>
               <div className="mt-5 rounded-2xl bg-navy p-5 text-white">
-                <p className="text-sm text-white/60">Ideal delegate</p>
+                <p className="text-sm text-white/60">{programme.profile}</p>
                 <p className="mt-2 leading-relaxed">{c.profile}</p>
               </div>
             </div>

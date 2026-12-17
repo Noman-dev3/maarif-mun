@@ -243,7 +243,7 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
     fd.append("token", result.token);
     fd.append(
       "file",
-      new File(["sample"], "demo.pdf", { type: "application/pdf" }),
+      new File(["%PDF-1.7 sample receipt"], "demo.pdf", { type: "application/pdf" }),
     );
     assert.ok((await run("payment", fd)).ok);
     assert.equal(row.status, "proof_submitted");

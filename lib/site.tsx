@@ -31,7 +31,10 @@ export function mergeContent<T>(base: T, over: unknown): T {
   if (typeof base !== "object" || base === null) return (typeof over === typeof base || base === null ? over : base) as T;
   if (typeof over !== "object" || Array.isArray(over)) return base;
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
-  for (const [k, v] of Object.entries(over as Record<string, unknown>)) out[k] = k in out ? mergeContent(out[k], v) : v;
+  for (const [k, v] of Object.entries(over as Record<string, unknown>)) {
+    if (["__proto__", "prototype", "constructor"].includes(k)) continue;
+    out[k] = Object.hasOwn(out,k) ? mergeContent(out[k], v) : v;
+  }
   return out as T;
 }
 
@@ -44,7 +47,7 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState(false);
 
   const refreshSeats = useCallback(async () => {
-    const { data } = await supabase().rpc("seat_status");
+    const { data } = await Promise.resolve(supabase().rpc("seat_status")).catch(()=>({data:null}));
     setSeatReady(Array.isArray(data));
     if (Array.isArray(data)) setSeatStatus(new Map(data.map((r: { committee: string; seat: string; status: SeatStatus }) => [`${r.committee}:${r.seat}`, r.status])));
   }, []);
