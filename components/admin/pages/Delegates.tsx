@@ -18,10 +18,8 @@ function WhatsAppNumber({ value }: { value: string }) {
 }
 
 const feeLabels={full:"Full payment",half:"50% discount",custom:"Custom discount",waiver:"Complimentary"};
-function FeePanel({reg,payable,busy,mail,act}:{reg:Registration;payable:boolean;busy:boolean;mail:boolean;act:(action:string,extra:Record<string,unknown>,ok:string)=>Promise<void>}) {
- const [kind,setKind]=useState<keyof typeof feeLabels>("full");
+function FeePanel({reg,payable,busy,mail,act,kind,setKind,review,setReview,setMail}:{kind:keyof typeof feeLabels;setKind:(k:keyof typeof feeLabels)=>void;review:boolean;setReview:(v:boolean)=>void;setMail:(v:boolean)=>void;reg:Registration;payable:boolean;busy:boolean;mail:boolean;act:(action:string,extra:Record<string,unknown>,ok:string)=>Promise<void>}) {
  const [reason,setReason]=useState(""),[remarks,setRemarks]=useState(""),[custom,setCustom]=useState("");
- const [review,setReview]=useState(false);
  if(!reg.fees)return <p>Fee history unavailable. Refresh before adjusting a fee.</p>;
  const last=reg.fees[0], base=Number(last?.original??reg.amount), waiver=kind==="waiver";
  const discount=Number(custom);
@@ -38,15 +36,23 @@ function FeePanel({reg,payable,busy,mail,act}:{reg:Registration;payable:boolean;
  <label className="block">Fee category<Select value={kind} onChange={e=>setKind(e.target.value as keyof typeof feeLabels)}>{Object.entries(feeLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></label>
  {kind==="custom"&&<label className="block">Discount to subtract ({reg.currency})<Input inputMode="decimal" value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
  {(kind!=="full"||base!==Number(reg.amount))&&<>
+ {!waiver&&<>
  <label className="block">Reason (required)<Input maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>
  <label className="block">Private remarks<Textarea maxLength={600} value={remarks} onChange={e=>setRemarks(e.target.value)}/></label>
+ </>}
  <p className="font-semibold">New amount due · {due>=0&&due<=base?fmt(due):"Invalid discount"}</p>
- <Btn disabled={!valid||busy} onClick={()=>setReview(true)}>Review adjustment</Btn>
- <Modal open={review} title={waiver?"Confirm complimentary registration":"Review fee adjustment"} onClose={()=>setReview(false)}>
+ <Btn disabled={(!waiver&&!valid)||busy} onClick={()=>setReview(true)}>{waiver?"Review complimentary registration":"Review adjustment"}</Btn>
+ <Modal open={review} title={waiver?"Confirm complimentary registration":"Review fee adjustment"} onClose={()=>{if(!busy){setReview(false);if(waiver)setKind("full")}}}>
  <p>{reg.full_name} · {reg.ref} · {feeLabels[kind]}</p>
  <p className="my-3">{waiver?"Confirm without payment or receipt. No revenue will be recorded.":("Save "+fmt(due)+" as the amount due. Check your bank account before using Confirm payment. The hold deadline stays the same.")}</p>
- <div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>setReview(false)}>Cancel</Btn>
- <Btn variant="primary" disabled={!valid||busy} onClick={async()=>{await act("fee",{kind,reason:reason.trim(),remarks:remarks.trim(),payable:due,version:reg.updated_at,sendEmail:mail},waiver?"Complimentary registration confirmed":"Fee saved. Payment still requires verification.");setReview(false)}}>{waiver?"Waive fee & confirm":"Save fee"}</Btn></div></Modal></>}
+ {waiver&&<div className="mb-4 max-h-[40dvh] space-y-3 overflow-y-auto">
+ <p className="font-semibold text-teal-d">{reg.delegation?"All seven delegates":reg.committee} · {fmt(0)} due</p>
+ <label className="block">Reason (required)<Input maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+ <label className="block">Private remarks<Textarea maxLength={600} value={remarks} onChange={e=>setRemarks(e.target.value)}/></label>
+ <label className="flex items-center gap-2"><input type="checkbox" checked={!!reg.delegation||mail} disabled={!!reg.delegation||busy} onChange={e=>setMail(e.target.checked)}/>Send confirmation email</label>
+ </div>}
+ <div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>{setReview(false);if(waiver)setKind("full")}}>Cancel</Btn>
+ <Btn variant="primary" disabled={!valid||busy} onClick={async()=>{await act("fee",{kind,reason:reason.trim(),remarks:remarks.trim(),payable:due,version:reg.updated_at,sendEmail:mail},waiver?"Complimentary registration confirmed":"Fee saved. Payment still requires verification.");setReview(false)}}>{waiver?"Confirm without payment":"Save fee"}</Btn></div></Modal></>}
  </div>}</section>
 }
 const sources = { waiver:"Complimentary", bank:"Bank transfer",cash: "Cash", whatsapp: "WhatsApp receipt", upload: "Website upload" } as const;
@@ -145,6 +151,8 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
   const [busy, setBusy] = useState("");
   const [reject, setReject] = useState(false);
   const [reason, setReason] = useState("");
+  const [kind,setKind]=useState<keyof typeof feeLabels>("full");
+  const [review,setReview]=useState(false);
   const [confirm, setConfirm] = useState(false);
   const [source, setSource] = useState<Source | "">("");
   const [mail, setMail] = useState(true);
@@ -163,10 +171,18 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
   if (!reg) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>;
   const st = effectiveStatus(reg);
   const payable = st === "pending_payment" || st === "proof_submitted";
+  const canWaive = payable && can("owner") && !!reg.fees && Number(reg.amount)>0;
+  const openWaiver = () => {
+    setConfirm(false);
+    setSource("");
+    setKind("waiver");
+    setReview(true);
+  };
   const act = async (action: string, extra: Record<string, unknown> = {}, okText = "Done") => {
     setBusy(action);
     const r = await callFn<{ email?: { ok: boolean; error?: string; skipped?: boolean } }>("admin", { action, id: reg.id, ...extra }, { auth: true });
     setBusy("");
+    if (r.ok && action==="fee") setKind("full");
     if (!r.ok) return toast(r.error, "err");
     if(action==="editTeam")setEditing(false);
     const e = r.email;
@@ -186,7 +202,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
       <div className="space-y-6 p-6">
         {can("admin") && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-mist p-3">
-            {payable && <Btn variant="primary" disabled={!!busy} onClick={() => { setSource(""); setConfirm(true); }}><Icon name="check" className="h-4 w-4" />Confirm payment</Btn>}
+            {payable && kind!=="waiver" && <Btn variant="primary" disabled={!!busy} onClick={() => { setSource(""); setConfirm(true); }}><Icon name="check" className="h-4 w-4" />Confirm payment</Btn>}
             {st !== "rejected" && st !== "paid" && st !== "cancelled" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
             {(st === "expired" || st === "rejected") && <Btn variant="line" disabled={!!busy} onClick={() => act("reopen", { hours: settings.holdHours }, "Seat hold reopened")}><Icon name="refresh" className="h-4 w-4" />Reopen hold</Btn>}
             <Select className="!h-10 !w-auto" defaultValue="" aria-label="Resend email" onChange={(e) => { const t = e.target.value; e.target.value = ""; if (t) void act("resend", { template: t }, "Email sent"); }}>
@@ -208,7 +224,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           {can("admin")&&st!=="cancelled"&&<Btn variant="danger" disabled={!!busy} onClick={()=>{if(window.confirm("Cancel "+reg.ref+" and release all seven seats? No refund will be issued automatically."))void act("cancelTeam",{version:reg.updated_at},"Delegation cancelled")}}>Cancel delegation</Btn>}
           </>}
         </section>}
-        {can("owner") && <FeePanel key={reg.id+reg.updated_at} reg={reg} payable={payable} busy={!!busy} mail={mail} act={act}/>}
+        {can("owner") && <FeePanel kind={kind} setKind={setKind} review={review} setReview={setReview} setMail={setMail} key={reg.id+reg.updated_at} reg={reg} payable={payable} busy={!!busy} mail={mail} act={act}/>}
         <section>
           <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Payment</p>
           <dl className="divide-y divide-line">
@@ -263,15 +279,16 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
         </section>
       </div>
 
-      <Modal open={confirm && payable && can("admin")} onClose={() => !busy && setConfirm(false)} title="Confirm payment">
+      <Modal open={confirm && kind!=="waiver" && payable && can("admin")} onClose={() => !busy && setConfirm(false)} title="Confirm payment">
         <p className="font-semibold">{reg.full_name} · {reg.ref}</p>
         <p className="mt-1 text-sm">{reg.delegation?"Seven delegates":reg.committee === "Observer" ? "Observer" : reg.committee + " · " + reg.seat} · {reg.amount != null ? money(Number(reg.amount), reg.currency ?? "PKR") : "Amount not set"}</p>
         <label className="mt-4 block text-sm font-medium">Payment confirmation source
-          <Select value={source} disabled={!!busy} onChange={e => setSource(e.target.value as Source | "")} className="mt-1 w-full">
+          <Select value={source} disabled={!!busy} onChange={e => e.target.value==="waiver" && canWaive ? openWaiver() : setSource(e.target.value as Source | "")} className="mt-1 w-full">
             <option value="">Select a source</option>
             <option value="bank">Bank transfer</option>
             <option value="cash">Cash</option>
             <option value="whatsapp">WhatsApp receipt</option>
+            {canWaive && <option value="waiver">Complimentary · No payment</option>}
             {reg.proof_path && <option value="upload">Website upload</option>}
           </Select>
         </label>
