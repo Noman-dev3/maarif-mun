@@ -248,8 +248,8 @@ export default function Registration() {
                 </>}
                 <fieldset className="mt-8 space-y-4 rounded-2xl bg-mist p-5 text-sm leading-relaxed">
                   <legend className="sr-only">Required agreements</legend>
-                  <div><input {...a11y("conductAccepted")} type="checkbox" required className="mr-2 size-4 align-middle accent-teal" checked={f.conductAccepted} onChange={e=>update({conductAccepted:e.target.checked})} aria-label="Agree to the Code of Conduct" />
-                    <label htmlFor="reg-conductAccepted">I have read and agree to abide by the </label><PolicyLink kind="conduct" />.{err("conductAccepted")}</div>
+                  <div><input {...a11y("conductAccepted")} type="checkbox" required className="mr-2 size-4 align-middle accent-teal" checked={f.conductAccepted} onChange={e=>update({conductAccepted:e.target.checked})} aria-label="Agree to the Code of Conduct" aria-describedby="reg-age-declaration" />
+                    <label htmlFor="reg-conductAccepted"><span id="reg-age-declaration">I confirm that my details are accurate. I must present valid proof of age (B-Form, Smart Card, CNIC or passport) at entry. I understand that false age or identity information will result in immediate cancellation without refund and denial of entry.</span> I have read and agree to abide by the </label><PolicyLink kind="conduct" />.{err("conductAccepted")}</div>
                   <div><input {...a11y("refundAccepted")} type="checkbox" required className="mr-2 size-4 align-middle accent-teal" checked={f.refundAccepted} onChange={e=>update({refundAccepted:e.target.checked})} aria-label="Accept the Refund and Cancellation Policy" />
                     <label htmlFor="reg-refundAccepted">I have read and accept the </label><PolicyLink kind="refund" />.{err("refundAccepted")}</div>
                   <p className="text-slate">{policies.refund}</p>
