@@ -32,7 +32,7 @@ function validate(f: Form): Errors {
 type Status = { k: "idle" } | { k: "sending" } | { k: "error"; msg: string };
 
 export default function Registration() {
-  const { content: { committees, secretariat, policies, conference, registrationSteps, texts, sections }, settings, live, loaded, refreshSeats } = useSite();
+  const { content: { committees, secretariat, policies, conference, registrationSteps, allocationPolicy, texts, sections, participation:copy }, settings, live, loaded, seatReady,refreshSeats } = useSite();
   const [f, setF] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [tried, setTried] = useState(false);
@@ -81,6 +81,7 @@ export default function Registration() {
     e?.preventDefault();
     setTried(true);
     const v = validate(f);
+    if (!f.observer && f.seat && (!seatReady || !openSeats.some(s=>s.name===f.seat))) v.seat="Check availability and choose an open seat.";
     setErrors(v);
     if (Object.keys(v).length) { requestAnimationFrame(() => summary.current?.focus()); return; }
     if (bot || status.k === "sending" || !baseFee) return;
@@ -139,12 +140,12 @@ export default function Registration() {
   return (
     <section id="register" className="bg-white py-14" aria-labelledby="reg-title">
       <div className="wrap">
-        <SectionHead id="reg-title" title={f.observer ? "Observer registration" : texts.registerTitle} lede={f.observer ? "Attend committee debates as an audience member. Observers do not represent a country, speak in debate or vote." : texts.registerLede} />
+        <SectionHead id="reg-title" title={f.observer ? copy.observerTitle : texts.registerTitle} lede={f.observer ? copy.observerLede : texts.registerLede} />
 
-        <a href="#eligibility" className="mt-3 inline-block font-semibold text-teal-d underline">Fees &amp; institutional delegations</a>
+        {(sections.eligibility || sections.advisers) && <a href="#eligibility" className="mt-3 inline-block font-semibold text-teal-d underline">{copy.feesLink}</a>}
         {settings.registrationOpen && (
           <fieldset className="mt-8">
-            <legend className="mb-3 text-lg font-semibold">How would you like to attend?</legend>
+            <legend className="mb-3 text-lg font-semibold">{copy.prompt}</legend>
             <div className="grid gap-3 sm:grid-cols-2">
               {[false, true].map((observer) => (
                 <label key={String(observer)} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${f.observer === observer ? "border-teal bg-teal-l" : "border-line"}`}>
@@ -153,8 +154,8 @@ export default function Registration() {
                       update({ observer, committee: "", seat: "", experience: "", conductAccepted: false, refundAccepted: false });
                       setNotice(""); setStatus({ k: "idle" });
                     }} />
-                  <span><strong>{observer ? "Observer" : "Delegate"}</strong>
-                    <span className="mt-1 block text-sm text-slate">{observer ? "Watch the debates without taking a committee seat." : "Choose a committee and represent a country or portfolio."}</span>
+                  <span><strong>{observer ? copy.observer : copy.delegate}</strong>
+                    <span className="mt-1 block text-sm text-slate">{observer ? copy.observerHelp : copy.delegateHelp}</span>
                   </span>
                 </label>
               ))}
@@ -173,7 +174,7 @@ export default function Registration() {
               </div>
             ) : !settings.registrationOpen ? (
               <div className="py-10 text-center">
-                <p className="text-2xl font-semibold tracking-tight">Online registration is currently closed</p>
+                <p className="text-2xl font-semibold tracking-tight">{copy.closed}</p>
                 <p className="mt-2 text-slate">For delegate or observer enquiries, please contact the Secretariat.</p>
                 {secretariat[0]?.wa && (
                   <a className="btn btn-teal mt-5" href={waLink(secretariat[0].wa, "Assalam o Alaikum. I would like to enquire about delegate or observer registration for MAARIF MUN.")} target="_blank" rel="noopener noreferrer">
@@ -226,12 +227,13 @@ export default function Registration() {
                       {committees.map((c) => <option key={c.id} value={c.id}>{committeeLabel(c)}</option>)}
                     </select>
                     {err("committee")}</label>
+                  {allocationPolicy && <p className="text-sm text-slate sm:col-span-2">{allocationPolicy}</p>}
                   <label className="sm:col-span-2"><span className="text-sm font-medium">Country or portfolio</span>
-                    <select {...a11y("seat")} className="field mt-1.5" disabled={!committee} value={f.seat} onChange={(e) => update({ seat: e.target.value })}>
+                    <select {...a11y("seat")} className="field mt-1.5" disabled={!committee || !seatReady} value={openSeats.some(s=>s.name===f.seat)?f.seat:""} onChange={(e) => update({ seat: e.target.value })}>
                       <option value="">{committee ? "Select an open seat" : "Select a committee first"}</option>
-                      {openSeats.map((s) => <option key={s.name} value={s.name}>{s.name}{s.state ? ` — ${s.state}` : ""}</option>)}
+                      {seatReady && openSeats.map((s) => <option key={s.name} value={s.name}>{s.name}{s.state ? ` — ${s.state}` : ""}</option>)}
                     </select>
-                    {err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Taken seats are hidden.</span>)}</label>
+                    {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Taken seats are hidden.</span>)}</label>
                 </fieldset>
 
                 <fieldset className="mt-10">
@@ -277,7 +279,7 @@ export default function Registration() {
               <div className="flex items-center gap-3 border-b border-white/10 p-5">
                 <Logo size={44} />
                 <div>
-                  <p className="font-semibold">MAARIF MUN</p>
+                  <p className="font-semibold">{conference.name}</p>
                   <p className="text-xs text-white/60">{conference.edition} · {f.observer ? "Observer" : "Delegate"} pass</p>
                 </div>
                 <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Preview</span>

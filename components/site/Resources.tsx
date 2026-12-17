@@ -29,7 +29,7 @@ export function PolicyLink({ kind }: { kind: "conduct" | "refund" }) {
 }
 
 export function Fees() {
-  const { settings, content: { texts, sections, secretariat } } = useSite();
+  const { settings, content: { fees:labels,texts, sections, secretariat } } = useSite();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -41,13 +41,13 @@ export function Fees() {
     {sections.eligibility && <>
       <SectionHead title={texts.eligibilityTitle} lede={texts.eligibilityLede} />
       <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {["Maarif delegate", "Private delegate", "Maarif observer", "Other observer"].map((label,i) => {
+        {[labels.school,labels.private,labels.schoolObserver,labels.otherObserver].map((label,i) => {
           const base = fees[i];
           const fee = base ? discountedFee(base, settings.pricing.earlyBird, now) : null;
           return <div key={label} className="rounded-2xl bg-mist p-4 md:p-6">
             <dt className="text-sm text-slate">{label}</dt>
             <dd className="mt-2 font-semibold text-navy md:text-xl">{fee === null ? "—" : settings.currency + " " + fee.toLocaleString("en-US")}</dd>
-            {fee !== null && fee < (base ?? 0) && <dd className="mt-1 text-xs text-teal-d">Early bird</dd>}
+            {fee !== null && fee < (base ?? 0) && <dd className="mt-1 text-xs text-teal-d">{labels.early}</dd>}
           </div>;
         })}
       </dl>
@@ -60,11 +60,12 @@ export function Fees() {
 }
 
 function TrackRegistration() {
+  const {content:{documents}}=useSite();
   const router = useRouter();
   const [error,setError] = useState(false);
   return <details className="mt-5 border-t border-line pt-4">
-    <summary className="cursor-pointer font-semibold text-teal-d">Track my registration</summary>
-    <p className="my-3 text-sm">Open the private payment link in your registration email or paste it here. Your reference alone cannot open your record.</p>
+    <summary className="cursor-pointer font-semibold text-teal-d">{documents.track}</summary>
+    <p className="my-3 text-sm">{documents.help}</p>
     <form onSubmit={event=>{
       event.preventDefault();
       const field = event.currentTarget.elements.namedItem("link") as HTMLInputElement;
@@ -82,27 +83,28 @@ function TrackRegistration() {
       setError(true);
     }}>
       <input name="link" required type="password" autoComplete="off" className="field" aria-label="Private registration link" placeholder="Private payment link" />
-      <button className="btn btn-teal mt-3" type="submit">View status</button>
+      <button className="btn btn-teal mt-3" type="submit">{documents.view}</button>
       {error && <p role="alert" className="mt-2">Paste the complete MAARIF MUN payment link from your email.</p>}
     </form>
   </details>;
 }
 
 export function Resources() {
-  const { content: { resources, committees, disciplines } } = useSite();
+  const { content: { resources, committees, disciplines, documents,sections } } = useSite();
+  if(!sections.resources) return null;
   const files = [["Rules of Procedure", resources.rulesPdf],["Delegate Handbook",resources.handbookPdf],["Parental Consent Form",resources.consentPdf], ...committees.map(c=>[c.id+" study guide",c.guidePdf || c.guideUrl || ""])];
   return <section id="resources" className="wrap py-14">
-    <SectionHead title="Delegate resources" />
+    <SectionHead title={documents.title} />
     <div className="mt-6 grid gap-4 sm:grid-cols-2">
-      <div className="rounded-2xl bg-mist p-6"><h3 className="mb-4 font-semibold">Conference policies</h3>
+      <div className="rounded-2xl bg-mist p-6"><h3 className="mb-4 font-semibold">{documents.policies}</h3>
         <div className="flex flex-col items-start gap-4"><PolicyLink kind="conduct"/><PolicyLink kind="refund"/></div>
       </div>
       <div className="rounded-2xl border border-line p-6">
-        <details><summary className="cursor-pointer font-semibold">Delegate handbook &amp; judging criteria</summary>
+        <details><summary className="cursor-pointer font-semibold">{documents.handbook}</summary>
           {disciplines.map(d=><p key={d.title} className="mt-3 text-sm leading-relaxed"><strong>{d.title}</strong> — {d.text}</p>)}
         </details>
-        {files.some(([,url])=>url) ? files.map(([name,url])=>url && <a key={name} href={publicFile(url)} target="_blank" rel="noopener noreferrer" className="mt-3 block text-teal-d underline">{name}</a>) : <p className="mt-3 text-sm text-slate">Study guides will appear here when published.</p>}
-        <TrackRegistration />
+        {files.some(([,url])=>url) ? files.map(([name,url])=>url && <a key={name} href={publicFile(url)} target="_blank" rel="noopener noreferrer" className="mt-3 block text-teal-d underline">{name}</a>) : <p className="mt-3 text-sm text-slate">{documents.empty}</p>}
+        {sections.tracking && <TrackRegistration />}
       </div>
     </div>
   </section>;

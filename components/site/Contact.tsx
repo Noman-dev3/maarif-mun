@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { emailError, mailDomainError, messageError, nameError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useSite } from "@/lib/site";
+import { secureUrl } from "@/lib/content";
 import { callFn, publicFile } from "@/lib/supabase";
 import { CopyButton, SectionHead, waLink, WhatsAppIcon } from "./ui";
 
@@ -12,7 +13,7 @@ const TOPICS = ["Individual Registration", DELEGATION, "Payment Verification", "
 type Status = { k: "idle" } | { k: "sending" } | { k: "sent" } | { k: "error"; msg: string };
 
 export default function Contact() {
-  const { content: { conference, replyTime, secretariat, texts, sections } } = useSite();
+  const { content: { contactCopy, conference, replyTime, secretariat, texts, sections } } = useSite();
   const [mode, setMode] = useState<"whatsapp" | "email">("whatsapp");
   const [topic, setTopic] = useState(TOPICS[0]);
   const [to, setTo] = useState(0);
@@ -25,7 +26,7 @@ export default function Contact() {
   const [bot, setBot] = useState("");
 
   const person = secretariat[to] ?? secretariat[0] ?? { name: "", wa: "", role: "", phone: "" };
-  const text = `Assalam o Alaikum ${person.name}. I am writing about ${topic.toLowerCase()} for MAARIF MUN 2nd Edition.${name ? `\n\nName: ${name}` : ""}${school ? `\nSchool / University: ${school}` : ""}${msg ? `\n\n${msg}` : ""}`;
+  const text = `Assalam o Alaikum ${person.name}. I am writing about ${topic.toLowerCase()} for ${conference.name} ${conference.edition}.${name ? `\n\nName: ${name}` : ""}${school ? `\nSchool / University: ${school}` : ""}${msg ? `\n\n${msg}` : ""}`;
 
   const sendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,12 +73,12 @@ export default function Contact() {
               </div>
             ))}
             <div className="rounded-2xl bg-white p-5">
-              <p className="text-sm text-mute">Venue</p>
+              <p className="text-sm text-mute">{contactCopy.venue}</p>
               <p className="mt-1 font-semibold">{conference.host}</p>
-              <p className="mt-1 text-[15px] leading-relaxed text-slate">Hayatabad Campus, Peshawar, Khyber Pakhtunkhwa. All three days take place on one campus.</p>
-              <a href={conference.mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-[15px] font-semibold text-teal hover:underline">Open in Google Maps →</a>
+              <p className="mt-1 text-[15px] leading-relaxed text-slate">{conference.address}</p>
+              <a href={secureUrl(conference.mapsUrl)||undefined} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-[15px] font-semibold text-teal hover:underline">{contactCopy.map}</a>
             </div>
-            <p className="px-1 text-sm text-mute">Reply time: {replyTime}</p>
+            <p className="px-1 text-sm text-mute">{contactCopy.reply}: {replyTime}</p>
           </div>
 
           <div className="rounded-3xl bg-white p-6 md:p-8">
@@ -91,7 +92,7 @@ export default function Contact() {
 
             {status.k === "sent" && mode === "email" ? (
               <div className="mt-8" role="status">
-                <p className="text-2xl font-semibold tracking-tight">Message sent</p>
+                <p className="text-2xl font-semibold tracking-tight">{contactCopy.sent}</p>
                 <p className="mt-2 text-slate">The Secretariat has received your email and will reply to {email}.</p>
                 <button type="button" onClick={() => setStatus({ k: "idle" })} className="btn btn-line mt-6">Send another message</button>
               </div>

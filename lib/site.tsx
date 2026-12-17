@@ -21,8 +21,8 @@ export const defaultSettings: PublicSettings = {
   qrUrl: "", accounts: [], instructions: "",
 };
 
-type Ctx = { content: SiteContent; settings: PublicSettings; seatStatus: Map<string, SeatStatus>; live: boolean; loaded: boolean; refreshSeats: () => Promise<void> };
-const SiteCtx = createContext<Ctx>({ content: defaultContent, settings: defaultSettings, seatStatus: new Map(), live: false, loaded: false, refreshSeats: async () => {} });
+type Ctx = { seatReady: boolean; content: SiteContent; settings: PublicSettings; seatStatus: Map<string, SeatStatus>; live: boolean; loaded: boolean; refreshSeats: () => Promise<void> };
+const SiteCtx = createContext<Ctx>({ seatReady: false, content: defaultContent, settings: defaultSettings, seatStatus: new Map(), live: false, loaded: false, refreshSeats: async () => {} });
 
 /** Deep-merges CMS data over the built-in defaults (arrays are replaced as a whole). */
 export function mergeContent<T>(base: T, over: unknown): T {
@@ -31,19 +31,24 @@ export function mergeContent<T>(base: T, over: unknown): T {
   if (typeof base !== "object" || base === null) return (typeof over === typeof base || base === null ? over : base) as T;
   if (typeof over !== "object" || Array.isArray(over)) return base;
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
-  for (const [k, v] of Object.entries(over as Record<string, unknown>)) out[k] = k in out ? mergeContent(out[k], v) : v;
+  for (const [k, v] of Object.entries(over as Record<string, unknown>)) {
+    if (["__proto__", "prototype", "constructor"].includes(k)) continue;
+    out[k] = Object.hasOwn(out,k) ? mergeContent(out[k], v) : v;
+  }
   return out as T;
 }
 
 export function SiteProvider({ children }: { children: React.ReactNode }) {
   const [content, setContent] = useState<SiteContent>(defaultContent);
   const [settings, setSettings] = useState<PublicSettings>(defaultSettings);
+  const [seatReady,setSeatReady] = useState(false);
   const [seatStatus, setSeatStatus] = useState<Map<string, SeatStatus>>(new Map());
   const [live, setLive] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   const refreshSeats = useCallback(async () => {
-    const { data } = await supabase().rpc("seat_status");
+    const { data } = await Promise.resolve(supabase().rpc("seat_status")).catch(()=>({data:null}));
+    setSeatReady(Array.isArray(data));
     if (Array.isArray(data)) setSeatStatus(new Map(data.map((r: { committee: string; seat: string; status: SeatStatus }) => [`${r.committee}:${r.seat}`, r.status])));
   }, []);
 
@@ -81,8 +86,8 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(() => {
     // attach live seat status to every committee seat
     const committees = content.committees.map((c) => ({ ...c, seats: c.seats.map((s) => ({ ...s, status: seatStatus.get(`${c.id}:${s.name}`) ?? "available" as SeatStatus })) }));
-    return { content: { ...content, committees }, settings, seatStatus, live, loaded, refreshSeats };
-  }, [content, settings, seatStatus, live, loaded, refreshSeats]);
+    return { content: { ...content, committees }, settings, seatStatus, seatReady, live, loaded, refreshSeats };
+  }, [content, settings, seatStatus, seatReady, live, loaded, refreshSeats]);
 
   return <SiteCtx.Provider value={value}>{children}</SiteCtx.Provider>;
 }

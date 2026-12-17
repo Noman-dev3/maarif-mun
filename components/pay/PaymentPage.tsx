@@ -54,7 +54,7 @@ export default function PaymentPage() {
 }
 
 function PaymentView({ link }: { link: string | null }) {
-  const { content: { secretariat, conference }, settings } = useSite();
+  const { content: { secretariat, conference, paymentCopy }, settings } = useSite();
   const [result, setResult] = useState<Reg | { error: string } | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
@@ -82,11 +82,13 @@ function PaymentView({ link }: { link: string | null }) {
     return () => cancelAnimationFrame(id);
   }, [ref, token, load]);
 
+  useEffect(()=>()=>{ if(preview) URL.revokeObjectURL(preview); },[preview]);
   const pick = (f: File | null) => {
     setUpErr("");
-    if (preview) URL.revokeObjectURL(preview);
+    setFile(null); setPreview("");
     if (!f) { setFile(null); setPreview(""); return; }
     if (!["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(f.type)) { setUpErr("Upload a PNG, JPG, WebP image or a PDF."); return; }
+    if (!f.size) { setUpErr("Select a non-empty receipt."); return; }
     if (f.size > 5 * 1024 * 1024) { setUpErr("The file is larger than 5 MB."); return; }
     setFile(f);
     setPreview(f.type.startsWith("image/") ? URL.createObjectURL(f) : "");
@@ -149,7 +151,7 @@ function PaymentView({ link }: { link: string | null }) {
                 <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · {observer ? "Observer" : "Delegate"} pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
                 <div className="p-6"><p className="text-3xl font-semibold tracking-tight">{reg.name}</p><p className="mt-1 text-white/70">{reg.institution}</p>
                   <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [observer ? "Registration" : "Seat", observer ? reg.regType : reg.seat], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
-                <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your registration is confirmed. A confirmation email has been sent. See you on {conference.dates}.</p>
+                <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your registration is confirmed. Check your email for confirmation. See you on {conference.dates}.</p>
               </div>
             ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (
               <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
@@ -164,7 +166,7 @@ function PaymentView({ link }: { link: string | null }) {
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
                 <section className="rounded-3xl bg-white p-6 md:p-9" aria-labelledby="pay-title">
                   <p className="text-sm font-medium text-teal">Step 2 of 4</p>
-                  <h1 id="pay-title" className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">Complete your payment</h1>
+                  <h1 id="pay-title" className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">{paymentCopy.title}</h1>
                   <p className="mt-3 text-slate">{details?.instructions || settings.instructions}</p>
 
                   <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-mist p-5">
@@ -208,13 +210,13 @@ function PaymentView({ link }: { link: string | null }) {
                     {reg.status === "proof_submitted" ? (
                       <div role="status">
                         <span className="inline-flex rounded-full bg-gold-l px-3 py-1 text-sm font-semibold text-[#8a6418]">Under verification</span>
-                        <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">Receipt received</h2>
-                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. The Secretariat will verify your payment and email your confirmation. Your registration is on hold meanwhile.</p>
+                        <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">{paymentCopy.received}</h2>
+                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. {paymentCopy.review} Your registration is on hold meanwhile.</p>
                         <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setResult({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
                       </div>
                     ) : (
                       <form onSubmit={upload} noValidate>
-                        <h2 id="up-title" className="text-2xl font-semibold tracking-tight">Upload your receipt</h2>
+                        <h2 id="up-title" className="text-2xl font-semibold tracking-tight">{paymentCopy.upload}</h2>
                         <p className="mt-2 text-[15px] text-slate">A screenshot or PDF of the transfer. Max 5 MB.</p>
                         <label className={`mt-5 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${file ? "border-teal bg-teal-l/40" : "border-line hover:border-ink"}`}
                           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0] ?? null); }}>
@@ -227,7 +229,7 @@ function PaymentView({ link }: { link: string | null }) {
                         <label className="mt-4 block"><span className="text-sm font-medium">Note for the Secretariat <span className="font-normal text-mute">(optional)</span></span>
                           <input className="field mt-1.5" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Paid via JazzCash from 0300…" /></label>
                         {upErr && <p role="alert" className="mt-4 rounded-xl bg-[#fdecea] px-4 py-3 text-sm text-[#a5281b]">{upErr}</p>}
-                        <button type="submit" disabled={busy} className="btn btn-teal mt-5 w-full disabled:opacity-70">{busy ? "Uploading…" : "Submit receipt"}</button>
+                        <button type="submit" disabled={busy} className="btn btn-teal mt-5 w-full disabled:opacity-70">{busy ? "Uploading…" : paymentCopy.submit}</button>
                       </form>
                     )}
                   </section>

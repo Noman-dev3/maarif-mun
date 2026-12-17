@@ -28,14 +28,14 @@ function Row({ it }: { it: ScheduleItem }) {
 }
 
 export default function Schedule() {
-  const { content: { schedule, scheduleNote, texts, sections } } = useSite();
+  const { content: { programme,schedule, scheduleNote, texts, sections } } = useSite();
   const [day, setDay] = useState<number | "all">(0);
   const tabs: { k: number | "all"; label: string; sub: string }[] = [
     ...schedule.map((d, i) => ({ k: i, label: d.label, sub: d.date })),
-    { k: "all", label: "Full programme", sub: "All days" },
+    { k: "all", label: programme.full, sub: programme.all },
   ];
   const days = day === "all" ? schedule : [schedule[day] ?? schedule[0]].filter(Boolean);
-  if (!sections.schedule) return null;
+  if (!sections.schedule || !schedule.length) return null;
   return (
     <section id="schedule" className="bg-white py-14" aria-labelledby="sch-title">
       <div className="wrap grid gap-12 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-20">

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { supabase, publicFile } from "@/lib/supabase";
-import { defaultContent, type SiteContent } from "@/lib/content";
+import { secureUrl, defaultContent, type SiteContent } from "@/lib/content";
 import { Flag } from "@/components/site/ui";
 import { mergeContent } from "@/lib/site";
 import { useData } from "../data";
@@ -12,19 +12,25 @@ type J = string | number | boolean | null | J[] | { [k: string]: J };
 
 const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: string }[] = [
   { id: "general", label: "Conference details", keys: ["conference"], note: "Name, dates, venue and the opening time that drives every countdown." },
+  {id:"navigation",label:"Header & navigation",keys:["navigation"]},
+  {id:"overview",label:"Overview & gallery headings",keys:["highlights"]},
+  {id:"fees",label:"Eligibility & fee labels",keys:["fees"],note:"Set amounts and early-bird dates in Payments."},
+  {id:"registration",label:"Registration & observers",keys:["participation","registrationSteps","allocationPolicy"]},
+  {id:"payment",label:"Payment page",keys:["paymentCopy"],note:"Bank accounts, instructions and receipt settings are managed in Payments."},
+  {id:"footer",label:"Footer & creator",keys:["footer"]},
   { id: "texts", label: "Page headings & text", keys: ["texts"] },
-  { id: "intro", label: "3D intro captions", keys: ["intro"] },
+  { id: "intro", label: "3D intro captions", keys: ["intro","introControls"] },
   { id: "committees", label: "Committees & seats", keys: ["committees"], note: "Add, remove or reorder committees and their seats. Seat names must stay unique within a committee." },
-  { id: "schedule", label: "Schedule", keys: ["schedule", "scheduleNote"] },
-  { id: "people", label: "Secretariat & contact", keys: ["secretariat", "replyTime"] },
-  { id: "resources", label: "Resources & policies", keys: ["policies", "resources"], note: "Edit both policies here. Add PDFs up to 5 MB. Upload individual study guides under Committees & seats. Photos and documents are public." },
-  { id: "lists", label: "Experiences & steps", keys: ["experiences", "disciplines", "registrationSteps", "allocationPolicy"] },
+  { id: "schedule", label: "Schedule", keys: ["schedule", "scheduleNote","programme"] },
+  { id: "people", label: "Secretariat & contact", keys: ["secretariat", "replyTime","contactCopy"] },
+  { id: "resources", label: "Resources & policies", keys: ["policies", "resources","documents"], note: "Edit both policies here. Add PDFs up to 5 MB. Upload individual study guides under Committees & seats. Photos and documents are public." },
+  { id: "lists", label: "Highlights & judging", keys: ["experiences", "disciplines"] },
   { id: "faq", label: "FAQs", keys: ["faqs"] },
   { id: "brand", label: "Brand, colours & sections", keys: ["theme", "sections"], note: "Colours apply across the website. Switch off any section to hide it." },
 ];
 
 const LABELS: Record<string, string> = {
-  conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
+  about:"Conference gallery",advisers:"Institutional delegation information", creatorUrl:"Creator website (HTTPS)",creator:"Creator name", conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
   wa: "WhatsApp number (digits, with country code)", q: "Question", a: "Answer", refPrefix: "Reference ID prefix", opening: "Opening date & time (ISO, with timezone)",
   mapsUrl: "Google Maps link", guideUrl: "Study guide link", topicA: "Agenda A", topicB: "Agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",
   flag: "Flag code (ISO, e.g. pk)", state: "State / delegation", aboutBody: "About paragraphs", navy: "Navy", teal: "Teal (buttons)", gold: "Gold (accents)", ink: "Text colour",
@@ -99,10 +105,12 @@ function ListEditor({ k, list, onChange, depth }: { k: string; list: J[]; onChan
   const [open, setOpen] = useState<number | null>(null);
   const objects = list.length > 0 && list.every((x) => x && typeof x === "object" && !Array.isArray(x));
   const move = (i: number, d: number) => { const l = [...list]; const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; onChange(l); };
-  const add = () => { const tpl = list.length ? blank(list[list.length - 1]) : ""; onChange([...list, tpl]); setOpen(list.length); };
+  const add = () => { const model = k==="captions" ? defaultContent.intro.captions[0] : k==="items" ? defaultContent.schedule[0]?.items[0] : k==="seats" ? defaultContent.committees[0]?.seats[0] : defaultContent[k as keyof SiteContent];
+    const sample = list.at(-1) ?? (Array.isArray(model) ? model[0] : model);
+    const tpl = blank((sample ?? "") as J); onChange([...list, tpl]); setOpen(list.length); };
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">{human(k)} <span className="font-normal text-mute">({list.length})</span></span><Btn size="sm" onClick={add}><Icon name="plus" className="h-4 w-4" />Add</Btn></div>
+      <div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">{human(k)} <span className="font-normal text-mute">({list.length})</span></span>{(k!=="captions" || list.length<defaultContent.intro.captions.length) && <Btn size="sm" onClick={add}><Icon name="plus" className="h-4 w-4" />Add</Btn>}</div>
       <ul className="space-y-2">
         {list.map((item, i) => (
           <li key={i} className="rounded-xl border border-line bg-white">
@@ -155,11 +163,19 @@ export default function ContentEditor() {
 
   const validate = () => {
     if (!draft.policies.conduct.trim() || !draft.policies.refund.trim()) return "Both policies are required.";
+    if (draft.intro.captions.length !== defaultContent.intro.captions.length) return "Keep one caption for each intro scene. Clear its text to leave a scene blank.";
+    if (!secureUrl(draft.footer.creatorUrl) || !secureUrl(draft.conference.mapsUrl)) return "Use full HTTPS addresses for the creator and venue links.";
+    if (!draft.footer.creator.trim()) return "Enter the creator name.";
+    if (draft.sections.register && !draft.committees.length) return "Registration requires at least one committee.";
+    if (draft.secretariat.some(p=>p.wa && !/^[1-9]\d{8,14}$/.test(p.wa))) return "Enter WhatsApp numbers with country code, digits only.";
+    if (new Set(draft.committees.map(c=>c.id.trim().toUpperCase())).size!==draft.committees.length) return "Use a unique ID for each committee.";
     for (const c of draft.committees) {
+      if(c.guideUrl && !secureUrl(c.guideUrl)) return "Use HTTPS for external study guides.";
+      if(c.id!==c.id.trim() || c.seats.some(s=>s.name!==s.name.trim())) return "Remove spaces at the beginning or end of committee IDs and seat names.";
       const names = c.seats.map((s) => s.name.trim());
       if (!c.id.trim()) return "Every committee needs an ID.";
       if (names.some((n) => !n)) return `${c.id}: every seat needs a name.`;
-      if (new Set(names).size !== names.length) return `${c.id}: seat names must be unique.`;
+      if (new Set(names.map(n=>n.toLowerCase())).size !== names.length) return `${c.id}: seat names must be unique.`;
     }
     if (Number.isNaN(Date.parse(draft.conference.opening))) return "The opening date isn't a valid date (use e.g. 2027-01-29T09:00:00+05:00).";
     return "";
@@ -170,6 +186,13 @@ export default function ContentEditor() {
     const err = validate();
     if (err) return toast(err, "err");
     setSaving(true);
+    try {
+    const {data:claims,error:checkError}=await supabase().rpc("seat_status");
+    if(checkError || !Array.isArray(claims)) return toast("Could not check occupied seats. Retry before publishing.","err");
+    for(const claim of claims){
+      const has=(site:SiteContent)=>site.committees.some(c=>c.id===claim.committee && c.seats.some(s=>s.name===claim.seat));
+      if(has(base) && !has(draft)) return toast("Cannot remove or rename an occupied seat in "+claim.committee+".","err");
+    }
     const {data: current} = await supabase().from("site_content").select("data,updated_at").eq("id","main").single();
     if (!current || JSON.stringify(mergeContent(defaultContent,current.data)) !== JSON.stringify(base)) {
       setSaving(false);
@@ -181,11 +204,12 @@ export default function ContentEditor() {
     toast("Published — changes are live on the website");
     await reload();
     setBase(draft);
+    } catch {toast("Publication failed. Reload to check the saved version.","err");} finally {setSaving(false);}
   };
 
   return (
     <>
-      <PageHead title="Website content" sub="Edit any text, list or setting on the site. Changes go live when you save." actions={<a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold">Preview site <Icon name="ext" className="h-4 w-4" /></a>} />
+      <PageHead title="Website content" sub="Edit the public website. Save to publish. Fees and bank details are in Payments." actions={<a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold">Preview site <Icon name="ext" className="h-4 w-4" /></a>} />
       <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label="Content sections">
           {GROUPS.map((x) => <button key={x.id} onClick={() => setGroup(x.id)} className={`shrink-0 rounded-lg px-3 py-2 text-left text-[14px] font-medium ${group === x.id ? "bg-white text-ink shadow-sm ring-1 ring-line" : "text-slate hover:text-ink"}`}>{x.label}</button>)}

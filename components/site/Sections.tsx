@@ -1,18 +1,19 @@
 "use client";
 
+import { navigationLinks, secureUrl } from "@/lib/content";
 import { publicFile } from "@/lib/supabase";
 import { useSite } from "@/lib/site";
 import { Countdown, Knot, Logo, SectionHead, WhatsAppIcon } from "./ui";
 
 /* ───────────────────────── Overview (first screen after the intro) */
 export function Overview() {
-  const { content: { conference, committees, texts, sections, resources } } = useSite();
+  const { content: { highlights:h, conference, committees, texts, sections, resources } } = useSite();
   if (!sections.overview) return <div id="about" />;
   const facts: [string, string, string][] = [
-    ["Dates", conference.datesShort, "2027 · three full days"],
-    ["Venue", "Hayatabad Campus", "Peshawar"],
-    ["Committees", String(committees.length).padStart(2, "0"), committees.map((c) => c.id).join(" · ")],
-    ["Eligibility", "Ages 12–20", "All committees"],
+    [h.datesLabel, conference.datesShort, conference.year+" · "+h.duration],
+    [h.venueLabel, conference.venue.split(",")[0], h.city],
+    [h.committeeLabel, String(committees.length).padStart(2, "0"), committees.map((c) => c.id).join(" · ")],
+    [h.eligibilityLabel, "Ages 12–20", h.eligibilityNote],
   ];
   return (
     <section id="about" className="bg-white pt-24 md:pt-32" aria-labelledby="about-title">
@@ -23,14 +24,14 @@ export function Overview() {
           <h1 id="about-title" className="h1 mt-4 text-ink">{texts.overviewTitle}</h1>
           <p className="lede mt-6 max-w-xl">{texts.overviewLede}</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#register" className="btn btn-teal">{texts.overviewCta}</a>
-            <a href="#committees" className="btn btn-line">{texts.overviewCta2}</a>
+            {sections.register && <a href="#register" className="btn btn-teal">{texts.overviewCta}</a>}
+            {sections.committees && <a href="#committees" className="btn btn-line">{texts.overviewCta2}</a>}
           </div>
         </div>
         <div className="rounded-2xl bg-navy p-6 text-white md:p-8">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm text-white/60">Opening gavel</p>
+              <p className="text-sm text-white/60">{h.opening}</p>
               <p className="mt-1 font-semibold">{conference.openingLabel}</p>
             </div>
             <Knot size={44} className="text-gold" />
@@ -56,11 +57,11 @@ export function Overview() {
 
 /* ───────────────────────── About: host, academic standard, eligibility, experiences */
 export function About() {
-  const { content: { texts, experiences, sections, resources } } = useSite();
+  const { content: { highlights, texts, experiences, sections, resources } } = useSite();
   const gallery = resources.galleryImages.filter(Boolean);
   return (
     <section className="pb-14">
-      {gallery.length > 0 && <div className="wrap pt-10"><h2 className="text-xl font-semibold">From our last conference</h2>
+      {sections.about && gallery.length > 0 && <div className="wrap pt-10"><h2 className="text-xl font-semibold">{highlights.galleryTitle}</h2>
         <div className="mt-4 flex gap-4 overflow-x-auto">{gallery.map((image,i)=>
           // eslint-disable-next-line @next/next/no-img-element
           <img key={i} src={publicFile(image)} loading="lazy" alt={"MAARIF MUN gallery " + (i+1)} className="h-52 rounded-xl object-cover"/>
@@ -109,7 +110,9 @@ export function Faq() {
 
 /* ───────────────────────── Footer */
 export function Footer() {
-  const { content: { conference, texts, secretariat } } = useSite();
+  const {content}=useSite();
+  const {conference,texts,secretariat,footer,sections}=content;
+  if (!sections.footer) return null;
   return (
     <footer className="bg-navy text-white">
       <div className="wrap grid gap-12 py-16 md:grid-cols-[minmax(0,1.3fr)_repeat(2,minmax(0,1fr))]">
@@ -117,34 +120,34 @@ export function Footer() {
           <div className="flex items-center gap-4">
             <Logo size={64} />
             <div>
-              <p className="text-lg font-semibold">MAARIF MUN</p>
+              <p className="text-lg font-semibold">{conference.name}</p>
               <p className="text-sm text-white/60">{conference.edition} · {conference.dates}</p>
             </div>
           </div>
           <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-white/70">{texts.footerNote}</p>
         </div>
         <div>
-          <p className="text-sm text-white/50">Conference</p>
+          <p className="text-sm text-white/50">{footer.linksTitle}</p>
           <ul className="mt-4 space-y-3 text-[15px]">
-            {[["#about", "About"], ["#committees", "Committees"], ["#schedule", "Schedule"], ["#resources", "Resources"], ["#register", "Register"], ["#contact", "Contact"]].map(([h, l]) => (
+            {navigationLinks(content,true).map(({href:h,label:l}) => (
               <li key={h}><a href={h} className="text-white/80 hover:text-white">{l}</a></li>
             ))}
           </ul>
         </div>
         <div>
-          <p className="text-sm text-white/50">Already registered?</p>
-          <p className="mt-3 text-sm"><a href="#resources" className="underline">Track your registration</a> with your private payment link.</p>
-          {secretariat[0]?.wa && <a href={`https://wa.me/${secretariat[0].wa}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp the Secretariat" className="fixed bottom-4 right-4 z-40 rounded-full bg-teal p-3 text-white shadow-lg"><WhatsAppIcon /></a>}
+          {sections.resources && sections.tracking && <><p className="text-sm text-white/50">{footer.registered}</p>
+          <p className="mt-3 text-sm"><a href="#resources" className="underline">{footer.track}</a> {footer.trackNote}</p></>}
+          {sections.floatingWhatsApp && secretariat[0]?.wa && <a href={`https://wa.me/${secretariat[0].wa}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp the Secretariat" className="fixed bottom-4 right-4 z-40 rounded-full bg-teal p-3 text-white shadow-lg"><WhatsAppIcon /></a>}
         </div>
       </div>
       <div className="border-t border-white/10">
         <div className="wrap flex flex-col gap-3 py-6 text-xs leading-relaxed text-white/45 md:flex-row md:justify-between">
           <div className="flex flex-col gap-1.5">
-            <p>© {conference.year} MAARIF MUN · {conference.host}</p>
+            <p>© {conference.year} {conference.name} · {conference.host}</p>
             <p className="text-white/60">
-              Created by{" "}
-              <a href="https://its.noman.site" target="_blank" rel="noopener" className="font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-gold">
-                Numan Khan
+              {footer.credit}{" "}
+              <a href={secureUrl(footer.creatorUrl)||undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-gold">
+                {footer.creator}
               </a>
             </p>
           </div>

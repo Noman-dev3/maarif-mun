@@ -161,6 +161,7 @@ export const money = (n: number, cur = "PKR") => `${cur} ${Math.round(n).toLocal
 
 /* ───────── uploads to the public "site" bucket (logo, QR code, images) */
 export async function uploadSiteFile(file: File, folder: string): Promise<{ path?: string; error?: string }> {
+  if (!file.size || (folder==="resources" ? file.type!=="application/pdf" : !["image/png","image/jpeg","image/webp","image/gif","image/avif"].includes(file.type))) return {error:"Select a supported image or resource PDF."};
   if (file.size > 5 * 1024 * 1024) return { error: "Files must be under 5 MB." };
   const ext = (file.name.split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
@@ -180,11 +181,11 @@ export function ImageField({ value, onChange, folder, label }: { value: string; 
       <div className="flex flex-wrap gap-2">
         <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-line bg-white px-3 text-[13px] font-semibold hover:border-ink/40">
           {busy ? "Uploading…" : value ? "Replace" : "Upload"}
-          <input type="file" accept="image/*" className="sr-only" onChange={async (e) => {
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="sr-only" onChange={async (e) => {
             const f = e.target.files?.[0]; e.target.value = "";
             if (!f) return;
             setBusy(true);
-            const r = await uploadSiteFile(f, folder);
+            const r = await uploadSiteFile(f, folder).catch(()=>({error:"Upload failed. Please retry.",path:undefined}));
             setBusy(false);
             if (r.error) toast(r.error, "err"); else onChange(r.path!);
           }} />
