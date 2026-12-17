@@ -1,3 +1,4 @@
+export const metadata = { alternates: { canonical: "https://maarifmun.org/" } };
 import CinematicIntro from "@/components/intro/CinematicIntro";
 import { Fees, Resources } from "@/components/site/Resources";
 import Header from "@/components/site/Header";
