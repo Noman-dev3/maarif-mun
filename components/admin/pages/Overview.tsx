@@ -16,7 +16,7 @@ function Stat({ label, value, sub, tone = "" }: { label: string; value: React.Re
 }
 
 export default function Overview() {
-  const { regs, content, settings, effectiveStatus, messages } = useData();
+  const { regs, can, content, settings, effectiveStatus, messages } = useData();
   const seatMap = useSeatMap();
 
   const s = useMemo(() => {
@@ -51,6 +51,11 @@ export default function Overview() {
   const max = Math.max(1, ...s.days.map((d) => d.n));
   const fill = Math.round(((s.taken + s.held) / Math.max(1, s.totalSeats)) * 100);
   const cur = settings.currency;
+  const active=regs.filter(r=>["paid","pending_payment","proof_submitted"].includes(effectiveStatus(r)));
+  const waived=active.filter(r=>r.confirmation_source==="waiver");
+  const discounted=active.filter(r=>["custom","half"].includes(r.fees?.[0]?.kind??""));
+  const savings=(rows:typeof regs)=>money(rows.reduce((n,r)=>n+Number(r.fees?.[0]?.original??r.amount)-Number(r.amount),0),cur);
+  const people=(rows:typeof regs)=>rows.reduce((n,r)=>n+(r.delegation?7:1),0);
 
   return (
     <>
@@ -70,6 +75,12 @@ export default function Overview() {
         <Stat label="Seats filled" value={`${fill}%`} sub={`${s.taken} taken · ${s.held} held · ${s.totalSeats} total`} />
       </div>
 
+      {can("owner") && (regs.some(r=>!r.fees)?<p>Fee history unavailable. Refresh to view concessions.</p>:<div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label="Full fee confirmed" value={people(active.filter(r=>r.status==="paid"&&!waived.includes(r)&&!discounted.includes(r)))} sub="Participants"/>
+        <Stat label="Discounted" value={people(discounted)} sub={savings(discounted)+" off active fees"}/>
+        <Stat label="Complimentary" value={people(waived)} sub={savings(waived)+" waived"}/>
+        <Stat label="Outstanding" value={money(s.outstanding,cur)} sub="Awaiting verification or payment"/>
+      </div>)}
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card className="p-5">
           <div className="flex items-baseline justify-between"><p className="font-semibold">Registrations, last 30 days</p><p className="text-sm text-mute">{s.days.reduce((a, d) => a + d.n, 0)} total</p></div>

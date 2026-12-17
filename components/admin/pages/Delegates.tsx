@@ -17,7 +17,39 @@ function WhatsAppNumber({ value }: { value: string }) {
     onClick={event => event.stopPropagation()}>{value}</a>;
 }
 
-const sources = { bank:"Bank transfer",cash: "Cash", whatsapp: "WhatsApp receipt", upload: "Website upload" } as const;
+const feeLabels={full:"Full payment",half:"50% discount",custom:"Custom discount",waiver:"Complimentary"};
+function FeePanel({reg,payable,busy,mail,act}:{reg:Registration;payable:boolean;busy:boolean;mail:boolean;act:(action:string,extra:Record<string,unknown>,ok:string)=>Promise<void>}) {
+ const [kind,setKind]=useState<keyof typeof feeLabels>("full");
+ const [reason,setReason]=useState(""),[remarks,setRemarks]=useState(""),[custom,setCustom]=useState("");
+ const [review,setReview]=useState(false);
+ if(!reg.fees)return <p>Fee history unavailable. Refresh before adjusting a fee.</p>;
+ const last=reg.fees[0], base=Number(last?.original??reg.amount), waiver=kind==="waiver";
+ const discount=Number(custom);
+ const due=waiver?0:kind==="half"?Math.round(base*50)/100:kind==="custom"?Math.round((base-discount)*100)/100:base;
+ const valid=!!reason.trim() && due!==Number(reg.amount) && (kind!=="custom" || (/^\d+(\.\d{1,2})?$/.test(custom)&&discount>0&&due>0));
+ const fmt=(n:number)=>money(n,reg.currency??"PKR");
+ if(!last && !payable)return null;
+ return <section className="rounded-xl border border-line p-4 text-sm">
+ <h3 className="font-semibold">Fee adjustment · Owner only</h3>
+ <p className="my-2">Original {fmt(base)} · Current {fmt(Number(reg.amount))}</p>
+ {reg.delegation&&<p>Changes apply to the entire seven-person delegation.</p>}
+ {reg.fees.length>0&&<details className="my-3"><summary className="cursor-pointer text-teal-d">{feeLabels[last.kind]} · View history</summary>{reg.fees.map(f=><p key={f.created_at} className="mt-2 break-words">{fmtDate(f.created_at)} · {f.approved_by}<br/>{feeLabels[f.kind]} · {fmt(f.payable)} · {f.reason} {f.remarks}</p>)}</details>}
+ {payable&&base>0&&<div className="mt-3 space-y-3">
+ <label className="block">Fee category<Select value={kind} onChange={e=>setKind(e.target.value as keyof typeof feeLabels)}>{Object.entries(feeLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></label>
+ {kind==="custom"&&<label className="block">Discount to subtract ({reg.currency})<Input inputMode="decimal" value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
+ {(kind!=="full"||base!==Number(reg.amount))&&<>
+ <label className="block">Reason (required)<Input maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+ <label className="block">Private remarks<Textarea maxLength={600} value={remarks} onChange={e=>setRemarks(e.target.value)}/></label>
+ <p className="font-semibold">New amount due · {due>=0&&due<=base?fmt(due):"Invalid discount"}</p>
+ <Btn disabled={!valid||busy} onClick={()=>setReview(true)}>Review adjustment</Btn>
+ <Modal open={review} title={waiver?"Confirm complimentary registration":"Review fee adjustment"} onClose={()=>setReview(false)}>
+ <p>{reg.full_name} · {reg.ref} · {feeLabels[kind]}</p>
+ <p className="my-3">{waiver?"Confirm without payment or receipt. No revenue will be recorded.":("Save "+fmt(due)+" as the amount due. Check your bank account before using Confirm payment. The hold deadline stays the same.")}</p>
+ <div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>setReview(false)}>Cancel</Btn>
+ <Btn variant="primary" disabled={!valid||busy} onClick={async()=>{await act("fee",{kind,reason:reason.trim(),remarks:remarks.trim(),payable:due,version:reg.updated_at,sendEmail:mail},waiver?"Complimentary registration confirmed":"Fee saved. Payment still requires verification.");setReview(false)}}>{waiver?"Waive fee & confirm":"Save fee"}</Btn></div></Modal></>}
+ </div>}</section>
+}
+const sources = { waiver:"Complimentary", bank:"Bank transfer",cash: "Cash", whatsapp: "WhatsApp receipt", upload: "Website upload" } as const;
 type Source = keyof typeof sources;
 
 const csvCell = (v: unknown) => {
@@ -85,7 +117,7 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
                   </td>
                   <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.delegation?r.delegation.members[0].seat:r.seat}</p></td>
                   <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.reg_type}</p></td>
-                  <td className="tnum px-4 py-3">{r.amount ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
+                  <td className="tnum px-4 py-3">{r.fees?.[0] && <p className="text-xs text-teal-d">{feeLabels[r.fees[0].kind]}</p>}{r.amount != null ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
                   <td className="px-4 py-3"><Badge status={effectiveStatus(r)} /></td>
                   <td className="whitespace-nowrap px-4 py-3 text-mute">{fmtDate(r.created_at)}</td>
                 </tr>
@@ -176,10 +208,11 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           {can("admin")&&st!=="cancelled"&&<Btn variant="danger" disabled={!!busy} onClick={()=>{if(window.confirm("Cancel "+reg.ref+" and release all seven seats? No refund will be issued automatically."))void act("cancelTeam",{version:reg.updated_at},"Delegation cancelled")}}>Cancel delegation</Btn>}
           </>}
         </section>}
+        {can("owner") && <FeePanel key={reg.id+reg.updated_at} reg={reg} payable={payable} busy={!!busy} mail={mail} act={act}/>}
         <section>
           <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Payment</p>
           <dl className="divide-y divide-line">
-            {row("Amount", reg.amount ? money(Number(reg.amount), reg.currency ?? "PKR") : "Not set")}
+            {row("Amount", reg.amount != null ? money(Number(reg.amount), reg.currency ?? "PKR") : "Not set")}
             {(st === "pending_payment" || (reg.delegation && payable)) && row("Seat held until", fmtDate(reg.hold_expires_at))}
             {row("Receipt uploaded", fmtDate(reg.proof_submitted_at))}
             {reg.payment_note && row("Delegate note", reg.payment_note)}

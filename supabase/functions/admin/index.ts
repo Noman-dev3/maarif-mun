@@ -4,7 +4,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 const NEED: Record<string, "admin" | "owner"> = {
-  editTeam:"admin",cancelTeam:"admin",verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
+  fee:"owner",editTeam:"admin",cancelTeam:"admin",verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
   "create-admin": "owner", "set-role": "owner", "remove-admin": "owner",
 };
 
@@ -32,6 +32,20 @@ Deno.serve(async (req) => {
   };
 
   switch (action) {
+    case "fee": {
+      const r=await loadReg();
+      if(!r || typeof b.version!=="string" || typeof b.reason!=="string" || !b.reason.trim() ||
+        !["full","half","waiver","custom"].includes(b.kind) || !Number.isFinite(b.payable))
+        return fail("Check the fee, registration and reason.");
+      const {error}=await user.from("fee_adjustments").insert({
+        registration_id:r.id, expected_version:b.version,kind:b.kind,payable:b.payable,
+        reason:b.reason.trim(),remarks:String(b.remarks??"").trim()
+      });
+      if(error)return fail("Fee not saved. Refresh and check the amount, status and hold deadline.",409);
+      if(b.kind!=="waiver" || (b.sendEmail===false&&!r.delegation))return json({ok:true});
+      const email=await sendTemplate(db,{...r,status:"paid",amount:0},"confirmed").catch(()=>({ok:false,error:"Retry confirmation email"}));
+      return json({ok:true,email});
+    }
     case "editTeam":
     case "cancelTeam":{
       const r=await loadReg();
@@ -60,10 +74,11 @@ Deno.serve(async (req) => {
       let update = user.from("registrations").update({
         status: "paid", verified_at: new Date().toISOString(), verified_by: me.user.id, confirmation_source: source,
       }).eq("id", r.id).eq("status", r.status);
-      if (r.delegation) {
-        if(typeof b.version !== "string" || !b.version) return fail("Refresh the delegation before confirming.",409);
+      if (r.delegation || b.version !== undefined) {
+        if(typeof b.version !== "string" || !b.version) return fail("Refresh the registration before confirming.",409);
         update = update.eq("updated_at", b.version);
       }
+      if (b.version === undefined && r.amount!=null) update=update.eq("amount",r.amount);
       if (source === "upload") update = update.not("proof_path", "is", null);
       const { data: saved, error } = await update.select("id").maybeSingle();
       if (error || !saved) return fail("Could not confirm. Check the payment source and refresh the registration.", 409);
