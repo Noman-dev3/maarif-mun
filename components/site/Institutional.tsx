@@ -355,7 +355,7 @@ export default function Institutional({ now }: { now: number }) {
               checked={conduct}
               onChange={(e) => setConduct(e.target.checked)}
             />{" "}
-            Our delegation agrees to abide by the{" "}
+            I confirm that all seven delegates’ details are accurate. Each delegate must present valid proof of age (B-Form, Smart Card, CNIC or passport) at entry. I understand that any delegate who provides false age or identity information will be denied entry and have their registration cancelled immediately without refund. Our delegation agrees to abide by the{" "}
           </label>
           <PolicyLink kind="conduct" />
           <label className="block">
