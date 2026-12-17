@@ -5,12 +5,14 @@ import { defaultContent, type SiteContent } from "@/lib/content";
 import { defaultSettings, mergeContent, type PublicSettings } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 
+export type Fee = { registration_id:string; original:number; payable:number; kind:"full"|"half"|"custom"|"waiver"; reason:string; remarks:string|null; approved_by:string; created_at:string };
 export type Registration = {
+  fees?:Fee[];
  delegation?:import("@/supabase/functions/_shared/validate").Team|null;
   id: string; ref: string; created_at: string; updated_at: string; full_name: string; age: number | null; email: string; whatsapp: string; institution: string; maarif_student_number: string | null;
   policies_accepted_at: string | null; reg_type: string; committee: string; seat: string; experience: string | null; status: string;
   hold_expires_at: string | null; amount: number | null; currency: string | null; proof_path: string | null; proof_submitted_at: string | null;
-  payment_note: string | null; verified_at: string | null; confirmation_source: "bank" | "cash" | "whatsapp" | "upload" | null; admin_notes: string | null; email_log: { at: string; template: string; to: string; ok: boolean; error?: string }[];
+  payment_note: string | null; verified_at: string | null; confirmation_source: "waiver" | "bank" | "cash" | "whatsapp" | "upload" | null; admin_notes: string | null; email_log: { at: string; template: string; to: string; ok: boolean; error?: string }[];
 };
 export type Admin = { user_id: string; email: string; name: string | null; role: "owner" | "admin" | "viewer"; created_at: string };
 export type Message = { id: string; created_at: string; name: string; email: string; school: string | null; topic: string | null; message: string; status: string };
@@ -49,7 +51,7 @@ export function DataProvider({ me, children }: { me: Ctx["me"]; children: React.
 
   const reload = useCallback(async () => {
     const db = supabase();
-    const [r, m, o, a, c, s, p] = await Promise.all([
+    const [r, m, o, a, c, s, p, history] = await Promise.all([
       db.from("registrations").select(REG_COLS).order("created_at", { ascending: false }).limit(5000),
       db.from("contact_messages").select("*").order("created_at", { ascending: false }).limit(1000),
       db.from("seat_overrides").select("committee, seat, status, note"),
@@ -57,8 +59,10 @@ export function DataProvider({ me, children }: { me: Ctx["me"]; children: React.
       db.from("site_content").select("data").eq("id", "main").maybeSingle(),
       db.from("public_settings").select("data").eq("id", "main").maybeSingle(),
       me.role === "owner" ? db.from("private_settings").select("data").eq("id", "main").maybeSingle() : Promise.resolve({ data: null }),
+      me.role==="owner"?db.from("fee_adjustments").select("registration_id,original,payable,kind,reason,remarks,approved_by,created_at").order("id",{ascending:false}):Promise.resolve({data:null}),
     ]);
-    setRegs((r.data ?? []) as Registration[]);
+    const fees=history.data as Fee[]|null;
+    setRegs(((r.data ?? []) as Registration[]).map(row=>({...row,fees:fees?.filter(f=>f.registration_id===row.id)})));
     if (m.data) setMessages(m.data as Message[]);
     if (o.data) setOverrides(o.data as Override[]);
     if (a.data) setAdmins(a.data as Admin[]);

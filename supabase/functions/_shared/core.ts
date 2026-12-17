@@ -247,7 +247,7 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
     confirmed:{subject:"Delegation confirmed — {{ref}}",body:"Dear {{name}}, payment of {{amount}} has been verified. All seven places are confirmed.\n\n{{roster}}"},
     rejected:{subject:"Delegation {{ref}} — payment issue",body:"We could not confirm the delegation. {{reason}} Please contact the Secretariat."}
   };
-  const t = r.delegation ? teamTemplates[template] : r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
+  const t = template==="confirmed" && r.amount===0 ? {subject:"Registration confirmed · {{ref}}",body:"Dear {{name}},\n\nYour registration {{ref}} is confirmed. No payment is required.\n\n{{roster}}"} : r.delegation ? teamTemplates[template] : r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
   if (!t) return { ok: false, error: `Template "${template}" missing` };
   const vars = regVars(r, {...extra,roster:r.delegation?.members.map(m=>[m.committee,m.seat,m.name].join(" · ")).join("\n")??""});
   const res = await sendEmail(cfg, {

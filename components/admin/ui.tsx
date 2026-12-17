@@ -157,7 +157,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 export const useToast = () => useContext(ToastCtx);
 
 export const fmtDate = (d?: string | null, time = true) => (d ? new Date(d).toLocaleString("en-GB", time ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", year: "numeric" }) : "—");
-export const money = (n: number, cur = "PKR") => `${cur} ${Math.round(n).toLocaleString("en-US")}`;
+export const money = (n: number, cur = "PKR") => `${cur} ${n.toLocaleString("en-US",{maximumFractionDigits:2})}`;
 
 /* ───────── uploads to the public "site" bucket (logo, QR code, images) */
 export async function uploadSiteFile(file: File, folder: string): Promise<{ path?: string; error?: string }> {

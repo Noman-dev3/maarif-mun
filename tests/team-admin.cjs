@@ -112,3 +112,17 @@ assert.match(stats, /21,000/);
 assert.match(stats, />7</);
 assert.doesNotMatch(stats, /147,000/);
 console.log("Admin roster, actions and totals passed");
+
+const detail=()=>render(require("../components/admin/pages/Delegates").default,{teams:true,param:"demo1"});
+ad.regs[0].fees=[];
+ad.regs[0].status="proof_submitted";
+assert.match(detail(),/Fee adjustment/);
+ad.can=(role)=>role!=="owner";
+assert.doesNotMatch(detail(),/Fee adjustment/);
+ad.can=()=>true;
+Object.assign(ad.regs[0],{status:"paid",amount:0,confirmation_source:"waiver",fees:[{kind:"waiver",original:21000,payable:0,created_at:row.created_at,reason:"Owner decision"}]});
+assert.match(detail(),/Owner decision/);
+const waived=render(require("../components/admin/pages/Overview").default);
+assert.match(waived,/21,000 waived/);
+assert.match(waived,/Revenue verified<\/p><p[^>]*>PKR 0/);
+console.log("Owner-only controls and zero-revenue waiver passed")
