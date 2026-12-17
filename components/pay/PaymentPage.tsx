@@ -213,7 +213,7 @@ function PaymentView({ link }: { link: string | null }) {
                       <div role="status">
                         <span className="inline-flex rounded-full bg-gold-l px-3 py-1 text-sm font-semibold text-[#8a6418]">Under verification</span>
                         <h2 id="up-title" className="mt-4 text-2xl font-semibold tracking-tight">{paymentCopy.received}</h2>
-                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. {paymentCopy.review} Your registration is on hold meanwhile.</p>
+                        <p className="mt-2 text-slate">Uploaded {fmt(reg.proofSubmittedAt)}. {paymentCopy.review} {reg.team ? "All seven places remain on hold until the payment deadline. Contact the Secretariat if verification is still pending near that time." : "Your registration is on hold meanwhile."}</p>
                         <button type="button" className="mt-5 text-sm font-semibold text-teal underline underline-offset-4" onClick={() => setResult({ ...reg, status: "pending_payment" })}>Upload a different receipt</button>
                       </div>
                     ) : (

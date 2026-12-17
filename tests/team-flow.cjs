@@ -192,6 +192,10 @@ core.sendTemplate = async (d, r, t, x) => {
 };
 core.notifyAdmins = async (d, r, t) => emails.push(t);
 (async () => {
+  if (process.env.TEAM_PG === "1")
+    await require("./team-pg.cjs")(db, content, (r) => {
+      row = r;
+    });
   for (const school of [true, false]) {
     const team = structuredClone(roster);
     if (!school) team.members.forEach((m) => (m.number = ""));
@@ -243,20 +247,22 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
     fd.append("token", result.token);
     fd.append(
       "file",
-      new File(["%PDF-1.7 sample receipt"], "demo.pdf", { type: "application/pdf" }),
+      new File(["%PDF-1.7 sample receipt"], "demo.pdf", {
+        type: "application/pdf",
+      }),
     );
     assert.ok((await run("payment", fd)).ok);
     assert.equal(row.status, "proof_submitted");
     assert.deepEqual(emails.slice(-2), ["proofSubmitted", "receipt"]);
     allowed = false;
-    const act = (action, x = {}) => run("admin", { action, id: "1", ...x });
+    const act = (action, x = {}) => run("admin", { action, id: row.id, ...x });
     assert.equal((await act("verify", { source: "cash" })).ok, false);
     allowed = true;
     assert.ok((await act("resend", { template: "received" })).ok);
     assert.ok(
       (
         await act("verify", {
-          version: "demo",
+          version: row.updated_at || "demo",
           source: school ? "bank" : "whatsapp",
         })
       ).ok,
@@ -265,8 +271,13 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
     assert.ok((await act("resend", { template: "confirmed" })).ok);
     const edit = structuredClone(team);
     edit.members[0].name = "Saleem Shah";
-    assert.ok((await act("editTeam", { team: edit, version: "demo" })).ok);
-    assert.ok((await act("cancelTeam", { version: "demo" })).ok);
+    assert.ok(
+      (await act("editTeam", { team: edit, version: row.updated_at || "demo" }))
+        .ok,
+    );
+    assert.ok(
+      (await act("cancelTeam", { version: row.updated_at || "demo" })).ok,
+    );
     assert.equal(row.status, "cancelled");
     console.log(school ? "Maarif passed" : "Non-Maarif passed");
   }

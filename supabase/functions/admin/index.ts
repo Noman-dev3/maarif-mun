@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
       if (!["pending_payment", "proof_submitted"].includes(r.status) ||
-          (r.status === "pending_payment" && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
+          ((r.status === "pending_payment" || r.delegation) && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
         return fail("This registration is already confirmed or closed. Refresh and check the hold.", 409);
       }
       const source = b.source ?? (r.status === "proof_submitted" ? "upload" : "");
@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
     case "reject": {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
-      if (r.status === "paid") return fail("This registration is already confirmed.", 409);
+      if (r.status === "paid" || r.status === "cancelled") return fail("This registration is confirmed or cancelled.", 409);
       const reason = String(b.reason ?? "").slice(0, 500);
       const { error } = await user.from("registrations").update({ status: "rejected", admin_notes: reason || null }).eq("id", r.id).eq("status", r.status).select("id").single();
       if (error) return fail(error.message, 400);
@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
     case "reopen": {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
-      if (r.status === "paid") return fail("This registration is already confirmed.", 409);
+      if (r.status === "paid" || r.status === "cancelled") return fail("This registration is confirmed or cancelled.", 409);
       const hours = Math.min(Math.max(Number(b.hours ?? 48), 1), 720);
       const { error } = await user.from("registrations").update({ status: "pending_payment", hold_expires_at: new Date(Date.now() + hours * 3600_000).toISOString() }).eq("id", r.id).eq("status", r.status).select("id").single();
       if (error) return fail(error.code === "23505" ? error.message.includes("active_email") ? "This email already has another active registration." : "That seat has been claimed by someone else in the meantime." : error.message, 409);
@@ -93,12 +93,13 @@ Deno.serve(async (req) => {
       const r = await loadReg();
       if (!r) return fail("Registration not found", 404);
       const t = String(b.template ?? "");
-      if(r.delegation && t==="confirmed" && r.status!=="paid")return fail("Payment has not been confirmed.");
+      if(t==="rejected" && r.status!=="rejected")return fail("This payment has not been rejected.");
+      if(t==="confirmed" && r.status!=="paid")return fail("Payment has not been confirmed.");
       if (!["received", "confirmed", "rejected"].includes(t)) return fail("Unknown template");
       let paymentLink = "";
       if (t === "received") {
         if (!["pending_payment", "proof_submitted"].includes(r.status) ||
-            (r.status === "pending_payment" && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
+            ((r.status === "pending_payment" || r.delegation) && r.hold_expires_at && Date.parse(r.hold_expires_at) <= Date.now())) {
           return fail("Only active registrations awaiting payment or verification can receive a payment link.", 409);
         }
         // Keep the original registration link valid. Only the latest resend is active.

@@ -106,6 +106,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
   const {content}=useData();
   const seatMap=useSeatMap();
   const [draft,setDraft]=useState(reg?.delegation);
+  const [editVersion,setEditVersion]=useState(reg?.updated_at);
   const [editing,setEditing]=useState(false);
   const [proof, setProof] = useState<{ url: string; pdf: boolean } | null>(null);
   const [notes, setNotes] = useState("");
@@ -154,10 +155,10 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
         {can("admin") && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-mist p-3">
             {payable && <Btn variant="primary" disabled={!!busy} onClick={() => { setSource(""); setConfirm(true); }}><Icon name="check" className="h-4 w-4" />Confirm payment</Btn>}
-            {st !== "rejected" && st !== "paid" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
+            {st !== "rejected" && st !== "paid" && st !== "cancelled" && <Btn variant="danger" disabled={!!busy} onClick={() => setReject(true)}>Reject</Btn>}
             {(st === "expired" || st === "rejected") && <Btn variant="line" disabled={!!busy} onClick={() => act("reopen", { hours: settings.holdHours }, "Seat hold reopened")}><Icon name="refresh" className="h-4 w-4" />Reopen hold</Btn>}
             <Select className="!h-10 !w-auto" defaultValue="" aria-label="Resend email" onChange={(e) => { const t = e.target.value; e.target.value = ""; if (t) void act("resend", { template: t }, "Email sent"); }}>
-              <option value="">Resend email…</option><option value="received">Registration received</option><option value="confirmed">Seat confirmed</option><option value="rejected">Payment not verified</option>
+              <option value="">Resend email…</option>{payable && <option value="received">Registration received</option>}{st==="paid" && <option value="confirmed">Seat confirmed</option>}{st==="rejected" && <option value="rejected">Payment not verified</option>}
             </Select>
             <label className="ml-auto flex items-center gap-2 text-[13px] text-slate"><input type="checkbox" checked={!!reg.delegation || mail} disabled={!!reg.delegation} onChange={(e) => setMail(e.target.checked)} className="accent-[#00897b]" />Email the delegate</label>
           </div>
@@ -168,10 +169,10 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           <p>Head · {reg.full_name} · {reg.email} · {reg.whatsapp}</p>
           <p>Common country · {reg.delegation.members[0].seat}</p>
           {editing&&draft?<><Roster team={draft} change={setDraft} school={reg.reg_type==="School Delegate"} committees={content.committees.map(c=>({...c,seats:c.seats.filter(s=>{const held=seatMap.get(c.id+":"+s.name);return !held||held.reg?.id===reg.id||held.status==="available"})}))}/>
-          <Btn disabled={!!busy} onClick={()=>act("editTeam",{team:draft,version:reg.updated_at},"Roster updated")}>Save all seven</Btn>
+          <Btn disabled={!!busy} onClick={()=>act("editTeam",{team:draft,version:editVersion},"Roster updated")}>Save all seven</Btn>
           <Btn onClick={()=>setEditing(false)}>Discard edits</Btn></>:<>
           {reg.delegation.members.map(m=><p className="break-words border-b border-line pb-2 text-sm" key={m.committee}><strong>{m.committee} · {m.seat}</strong><br/>{m.name} · Age {m.age} {m.number&&"· "+m.number}</p>)}
-          {can("admin")&& (payable||st==="paid")&&<Btn disabled={!!busy} onClick={()=>{setDraft(reg.delegation);setEditing(true)}}>Edit members & allocations</Btn>}
+          {can("admin")&& (payable||st==="paid")&&<Btn disabled={!!busy} onClick={()=>{setDraft(reg.delegation);setEditVersion(reg.updated_at);setEditing(true)}}>Edit members & allocations</Btn>}
           {can("admin")&&st!=="cancelled"&&<Btn variant="danger" disabled={!!busy} onClick={()=>{if(window.confirm("Cancel "+reg.ref+" and release all seven seats? No refund will be issued automatically."))void act("cancelTeam",{version:reg.updated_at},"Delegation cancelled")}}>Cancel delegation</Btn>}
           </>}
         </section>}
@@ -179,7 +180,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-mute">Payment</p>
           <dl className="divide-y divide-line">
             {row("Amount", reg.amount ? money(Number(reg.amount), reg.currency ?? "PKR") : "Not set")}
-            {st === "pending_payment" && row("Seat held until", fmtDate(reg.hold_expires_at))}
+            {(st === "pending_payment" || (reg.delegation && payable)) && row("Seat held until", fmtDate(reg.hold_expires_at))}
             {row("Receipt uploaded", fmtDate(reg.proof_submitted_at))}
             {reg.payment_note && row("Delegate note", reg.payment_note)}
             {reg.confirmation_source && row("Confirmed via", sources[reg.confirmation_source])}
@@ -201,10 +202,10 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {row("Institution", reg.institution)}
             {reg.maarif_student_number && row("Maarif student registration number", reg.maarif_student_number)}
             {row("Policies accepted", reg.policies_accepted_at ? new Date(reg.policies_accepted_at).toLocaleString("en-GB") : "No acknowledgement recorded")}
-            {row("Age", reg.age)}
+            {!reg.delegation && row("Age", reg.age)}
             {row("Type", reg.reg_type)}
             {row("Committee", reg.committee)}
-            {row("Seat", reg.seat)}
+            {!reg.delegation && row("Seat", reg.seat)}
             {row("Registered", fmtDate(reg.created_at))}
             {row("Experience", <span className="whitespace-pre-line font-normal">{reg.experience}</span>)}
           </dl>

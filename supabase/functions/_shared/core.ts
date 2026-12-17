@@ -243,7 +243,7 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
   };
   const teamTemplates:Record<string,{subject:string;body:string}>={
     received:{subject:"Delegation {{ref}} — payment instructions",body:"Dear {{name}},\n\nYour seven places are held until {{holdUntil}}. Pay {{amount}} together. Open this private link for bank details and upload one receipt.\n{{paymentLink}}\n\n{{roster}}"},
-    receipt:{subject:"Receipt received — {{ref}}",body:"Dear {{name}}, we received the receipt for your delegation. Confirmation follows manual verification. Expected total {{amount}}."},
+    receipt:{subject:"Receipt received — {{ref}}",body:"Dear {{name}}, we received the receipt for your delegation. Expected total {{amount}}. The Secretariat must verify payment by {{holdUntil}} to confirm all seven seats. Please contact us promptly if the deadline is near."},
     confirmed:{subject:"Delegation confirmed — {{ref}}",body:"Dear {{name}}, payment of {{amount}} has been verified. All seven places are confirmed.\n\n{{roster}}"},
     rejected:{subject:"Delegation {{ref}} — payment issue",body:"We could not confirm the delegation. {{reason}} Please contact the Secretariat."}
   };

@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     registrationOpen?: boolean; holdHours?: number; fees?: Record<string, number>; currency?: string; turnstileSiteKey?: string;
     pricing?: { rates?: Record<string, { school?: number; private?: number }>; earlyBird?: { enabled?: boolean; discountType?: "percent" | "fixed"; discountValue?: number; cutoffAt?: string } };
   };
-  if (settings.registrationOpen === false) return fail("Registration is currently closed.", 403);
+  if (settings.registrationOpen !== true) return fail("Registration is currently closed.", 403);
 
   const data = (content?.data ?? {}) as { committees?: Committee[]; policies?: Policies; conference?: { refPrefix?: string } };
   const policies = data.policies;
@@ -100,7 +100,8 @@ Deno.serve(async (req) => {
   if (limitError) return fail("Please retry later.", 503);
   if ((count ?? 0) >= 5) return fail("Too many registrations from this connection. Please try again later.", 429);
 
-  await db.rpc("expire_holds");
+  const {error:expiryError}=await db.rpc("expire_holds");
+  if(expiryError)return fail("Cannot check availability. Please retry.",503);
   if (team) {
     const {data:occupied,error}=await db.rpc("seat_status");
     if(error||!occupied)return fail("Cannot check availability.",503);
