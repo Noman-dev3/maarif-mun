@@ -1,0 +1,436 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Committee } from "@/lib/content";
+import { useSite } from "@/lib/site";
+import { callFn } from "@/lib/supabase";
+import {
+  type Team,
+  rooms,
+  sharedRooms,
+  nameError,
+  emailError,
+  phoneError,
+  schoolError,
+  teamProblem,
+} from "@/supabase/functions/_shared/validate";
+import {
+  discountedFee,
+  policySnapshot,
+} from "@/supabase/functions/_shared/eligibility";
+import { PolicyLink } from "./Resources";
+
+export function choices(committees: Committee[], room: string) {
+  const free = (id: string) =>
+    committees
+      .find((c) => c.id === id)
+      ?.seats.filter((s) => !s.status || s.status === "available")
+      .map((s) => s.name) ?? [];
+  return sharedRooms.includes(room)
+    ? free("UNSC").filter((country) =>
+        sharedRooms.every((id) => free(id).includes(country)),
+      )
+    : free(room);
+}
+export function Roster({
+  team,
+  school,
+  committees,
+  change,
+}: {
+  team: Team;
+  school: boolean;
+  committees: Committee[];
+  change: (v: Team) => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {["UNSC", "FIFA", "PNA", "CC"].map((room, i) => {
+          const options = choices(committees, room),
+            seat = team.members.find((m) => m.committee === room)?.seat || "";
+          return (
+            <label key={room} className="min-w-0 text-sm font-semibold">
+              {i
+                ? room + " selection"
+                : "Country for UNSC, UNHRC, WHO & UN Women"}
+              <select
+                className="field mt-2 w-full"
+                required
+                value={options.includes(seat) ? seat : ""}
+                onChange={(e) =>
+                  change({
+                    ...team,
+                    members: team.members.map((m) =>
+                      (
+                        i
+                          ? m.committee === room
+                          : sharedRooms.includes(m.committee)
+                      )
+                        ? { ...m, seat: e.target.value }
+                        : m,
+                    ),
+                  })
+                }
+              >
+                <option value="">
+                  {options.length ? "Choose…" : "No availability"}
+                </option>
+                {options.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      {team.members.map((m, i) => {
+        const update = (patch: Partial<typeof m>) =>
+          change({
+            ...team,
+            members: team.members.map((v, j) =>
+              j === i ? { ...v, ...patch } : v,
+            ),
+          });
+        return (
+          <fieldset
+            key={m.committee}
+            className="grid min-w-0 gap-3 border-t border-line pt-3 sm:grid-cols-4"
+          >
+            <legend className="pr-3 font-semibold text-teal-d">
+              {m.committee} · {m.seat || "Select above"}
+            </legend>
+            <label className="text-sm sm:col-span-2">
+              Full name
+              <input
+                className="field mt-1"
+                required
+                maxLength={120}
+                value={m.name}
+                onChange={(e) => update({ name: e.target.value })}
+              />
+            </label>
+            <label className="text-sm">
+              Age
+              <input
+                className="field mt-1"
+                type="number"
+                min={12}
+                max={20}
+                required
+                value={m.age || ""}
+                onChange={(e) => update({ age: Number(e.target.value) })}
+              />
+            </label>
+            {school && (
+              <label className="text-sm">
+                Student no.
+                <input
+                  className="field mt-1"
+                  maxLength={64}
+                  required
+                  value={m.number}
+                  onChange={(e) => update({ number: e.target.value })}
+                />
+              </label>
+            )}
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+}
+export default function Institutional({ now }: { now: number }) {
+  const { content, settings, refreshSeats, live, seatReady } = useSite(),
+    router = useRouter();
+  const [step, setStep] = useState(1),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [otp, setOtp] = useState(false),
+    [code, setCode] = useState("");
+  const [info, setInfo] = useState({
+    institution: "",
+    fullName: "",
+    email: "",
+    whatsapp: "",
+    regType: "",
+  });
+  const [team, setTeam] = useState<Team>({
+    name: "",
+    members: rooms.map((committee) => ({
+      committee,
+      name: "",
+      seat: "",
+      number: "",
+      age: 0,
+    })),
+  });
+  const [conduct, setConduct] = useState(false),
+    [refund, setRefund] = useState(false);
+  const school = info.regType === "School Delegate",
+    base = settings.pricing.rates.Delegate?.[school ? "school" : "private"];
+  const fee = base ? discountedFee(base, settings.pricing.earlyBird, now) : 0,
+    total = Math.round(fee * 700) / 100;
+  const advance = async (resend = false) => {
+    setError("");
+    if (!live || !settings.registrationOpen || busy) return;
+    if (step === 1) {
+      const msg =
+        schoolError(info.institution) ||
+        nameError(info.fullName) ||
+        emailError(info.email) ||
+        phoneError(info.whatsapp);
+      if (msg || !info.regType || !base)
+        return setError(msg || "Select a category with available pricing.");
+      await refreshSeats();
+      setStep(2);
+      return;
+    }
+    if (!seatReady) {
+      await refreshSeats();
+      return setError("Check seat availability and try again.");
+    }
+    const problem = teamProblem(team, school);
+    if (
+      problem ||
+      team.members.some(
+        (m) => !choices(content.committees, m.committee).includes(m.seat),
+      )
+    ) {
+      setStep(2);
+      return setError(problem || "A seat was taken. Review your selections.");
+    }
+    if (step === 2) {
+      setStep(3);
+      return;
+    }
+    if (!conduct || !refund) return setError("Accept both policies first.");
+    setBusy(true);
+    const result = await callFn<{ ref: string; token: string }>("register", {
+      ...info,
+      delegation: team,
+      total,
+      conductAccepted: conduct,
+      refundAccepted: refund,
+      policySnapshot: policySnapshot(content.policies),
+      emailCode: resend ? "" : code,
+    });
+    if (result.ok) {
+      router.push(
+        "/pay#" + new URLSearchParams({ ref: result.ref, t: result.token }),
+      );
+      return;
+    }
+    setBusy(false);
+    setError(result.error);
+    if (result.code === "verify_email") {
+      setOtp(true);
+      setCode("");
+    }
+    if (result.code === "seat_taken") {
+      await refreshSeats();
+      setStep(2);
+    }
+  };
+  return (
+    <form
+      className="mx-auto mt-7 max-w-4xl space-y-6 rounded-3xl border border-line p-5 sm:p-8"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void advance();
+      }}
+    >
+      <h3 className="text-xl font-semibold">
+        Step {step} of 3 ·{" "}
+        {
+          [
+            "Institution & delegation head",
+            "Allocations & delegates",
+            "Review & payment",
+          ][step - 1]
+        }
+      </h3>
+      {step === 1 ? (
+        <>
+          <p>
+            Seven delegates, one per committee. The head may be a delegate or a
+            separate student or faculty representative. Up to two delegations
+            per campus. You can reuse an email address.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label>
+              Institution type
+              <select
+                required
+                className="field mt-1"
+                value={info.regType}
+                onChange={(e) => {
+                  setInfo({ ...info, regType: e.target.value });
+                  setTeam({
+                    ...team,
+                    members: team.members.map((m) => ({ ...m, number: "" })),
+                  });
+                }}
+              >
+                <option value="">Choose…</option>
+                <option value="School Delegate">Maarif</option>
+                <option value="Private Delegate">Non-Maarif</option>
+              </select>
+            </label>
+            <label>
+              Delegation name (optional)
+              <input
+                className="field mt-1"
+                maxLength={100}
+                value={team.name}
+                onChange={(e) => setTeam({ ...team, name: e.target.value })}
+              />
+            </label>
+            {(["institution", "fullName", "email", "whatsapp"] as const).map(
+              (key, i) => (
+                <label key={key}>
+                  {
+                    [
+                      "Institution and campus",
+                      "Head’s full name",
+                      "Head’s email",
+                      "Head’s WhatsApp",
+                    ][i]
+                  }
+                  <input
+                    required
+                    className="field mt-1"
+                    type={i === 2 ? "email" : i === 3 ? "tel" : "text"}
+                    maxLength={[160, 120, 254, 32][i]}
+                    value={info[key]}
+                    onChange={(e) =>
+                      setInfo({ ...info, [key]: e.target.value })
+                    }
+                  />
+                </label>
+              ),
+            )}
+          </div>
+        </>
+      ) : !seatReady ? (
+        <button type="button" onClick={refreshSeats}>
+          Seats unavailable. Retry
+        </button>
+      ) : step === 2 ? (
+        <Roster
+          team={team}
+          school={school}
+          committees={content.committees}
+          change={setTeam}
+        />
+      ) : (
+        <>
+          <p className="break-words">
+            {info.institution} · {team.name} ·{" "}
+            {school ? "Maarif" : "Non-Maarif"}
+            <br />
+            {info.fullName} · {info.email} · {info.whatsapp}
+          </p>
+          {team.members.map((m) => (
+            <p
+              className="break-words border-b border-line pb-2"
+              key={m.committee}
+            >
+              <strong>
+                {m.committee} · {m.seat}
+              </strong>
+              <br />
+              {m.name} · Age {m.age} {m.number && "· " + m.number}
+            </p>
+          ))}
+          <p>
+            Pay once for all seven. Upload one receipt. The Secretariat checks
+            payment before confirming the seats. The hold lasts{" "}
+            {settings.holdHours} hours, including receipt review.
+          </p>
+          <label className="block">
+            <input
+              type="checkbox"
+              required
+              checked={conduct}
+              onChange={(e) => setConduct(e.target.checked)}
+            />{" "}
+            Our delegation agrees to abide by the{" "}
+          </label>
+          <PolicyLink kind="conduct" />
+          <label className="block">
+            <input
+              type="checkbox"
+              required
+              checked={refund}
+              onChange={(e) => setRefund(e.target.checked)}
+            />{" "}
+            I accept the refund terms for the delegation.
+          </label>
+          <PolicyLink kind="refund" />
+          {otp && (
+            <label className="block">
+              Email verification code
+              <input
+                required
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                autoComplete="one-time-code"
+                className="field"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+          )}
+        </>
+      )}
+      {info.regType && base && (
+        <p className="rounded-xl bg-mist p-4 font-semibold">
+          {settings.currency} {fee.toLocaleString("en-US")} × 7 ={" "}
+          {settings.currency} {total.toLocaleString("en-US")}
+          {fee < base ? " · Early bird" : ""}
+        </p>
+      )}
+      {error && (
+        <p role="status" className="break-words">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {step > 1 && (
+          <button
+            type="button"
+            disabled={busy}
+            className="btn btn-line"
+            onClick={() => {
+              setStep(step - 1);
+              setError("");
+              setCode("");
+              setOtp(false);
+            }}
+          >
+            Back
+          </button>
+        )}
+        <button type="submit" className="btn btn-teal" disabled={busy}>
+          {busy
+            ? "Please wait…"
+            : step < 3
+              ? "Continue"
+              : otp
+                ? "Verify & proceed to payment"
+                : "Send verification code"}
+        </button>
+        {step === 3 && otp && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void advance(true)}
+          >
+            Resend code
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

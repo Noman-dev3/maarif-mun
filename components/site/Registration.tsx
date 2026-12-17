@@ -1,5 +1,6 @@
 "use client";
 
+import Institutional from "./Institutional";
 import { eligibleAge, discountedFee, policySnapshot } from "@/supabase/functions/_shared/eligibility";
 import { emailError, mailDomainError, nameError, phoneError, studentNumberError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -44,6 +45,7 @@ export default function Registration() {
   const [code, setCode] = useState("");
   const codeField = useRef<HTMLInputElement>(null);
   const summary = useRef<HTMLDivElement>(null);
+  const [group,setGroup]=useState(false);
   const router = useRouter();
 
   const committee = committees.find((c) => c.id === f.committee);
@@ -66,7 +68,7 @@ export default function Registration() {
     if (!c) return;
     const seat = c.seats.find((s) => s.name.toLowerCase() === seatName.toLowerCase());
     const available = seat && (seat.status ?? "available") === "available";
-    update({ observer: false, committee: c.id, seat: available ? seat.name : "" });
+    setGroup(false);update({ observer: false, committee: c.id, seat: available ? seat.name : "" });
     if (seat) setNotice(available ? `${seat.name} selected in ${c.id}. Complete your details below to request it.` : `${seat.name} is unavailable. Please pick another open seat.`);
   });
   useEffect(() => {
@@ -139,18 +141,18 @@ export default function Registration() {
   return (
     <section id="register" className="bg-white py-14" aria-labelledby="reg-title">
       <div className="wrap">
-        <SectionHead id="reg-title" title={f.observer ? "Observer registration" : texts.registerTitle} lede={f.observer ? "Attend committee debates as an audience member. Observers do not represent a country, speak in debate or vote." : texts.registerLede} />
+        <SectionHead id="reg-title" title={group?"Institutional delegation":f.observer ? "Observer registration" : texts.registerTitle} lede={group?"One head, seven delegates and one payment.":f.observer ? "Attend committee debates as an audience member. Observers do not represent a country, speak in debate or vote." : texts.registerLede} />
 
         <a href="#eligibility" className="mt-3 inline-block font-semibold text-teal-d underline">Fees &amp; institutional delegations</a>
         {settings.registrationOpen && (
           <fieldset className="mt-8">
             <legend className="mb-3 text-lg font-semibold">How would you like to attend?</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-3">
               {[false, true].map((observer) => (
-                <label key={String(observer)} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${f.observer === observer ? "border-teal bg-teal-l" : "border-line"}`}>
-                  <input type="radio" name="participation" className="mt-1 accent-teal" checked={f.observer === observer}
+                <label key={String(observer)} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${!group && f.observer === observer ? "border-teal bg-teal-l" : "border-line"}`}>
+                  <input type="radio" name="participation" className="mt-1 accent-teal" checked={!group && f.observer === observer}
                     onChange={() => {
-                      update({ observer, committee: "", seat: "", experience: "", conductAccepted: false, refundAccepted: false });
+                      setGroup(false);update({ observer, committee: "", seat: "", experience: "", conductAccepted: false, refundAccepted: false });
                       setNotice(""); setStatus({ k: "idle" });
                     }} />
                   <span><strong>{observer ? "Observer" : "Delegate"}</strong>
@@ -158,11 +160,12 @@ export default function Registration() {
                   </span>
                 </label>
               ))}
+              <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${group?"border-teal bg-teal-l":"border-line"}`}><input className="mt-1 accent-teal" type="radio" name="participation" checked={group} onChange={()=>setGroup(true)}/><span><strong>Institutional Delegation</strong><span className="mt-1 block text-sm text-slate">Register seven students from one campus.</span></span></label>
             </div>
           </fieldset>
         )}
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
+        {group && settings.registrationOpen && live ? <Institutional now={now}/> : <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:gap-10">
           <div className="rounded-3xl border border-line p-6 md:p-10">
             {!loaded ? (
               <p className="py-10 text-center text-slate" role="status">Loading registration…</p>
@@ -305,7 +308,7 @@ export default function Registration() {
               ))}
             </ol>}
           </aside>
-        </div>
+        </div>}
       </div>
     </section>
   );

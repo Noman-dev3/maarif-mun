@@ -5,7 +5,7 @@ import { useRef, useState, useEffect } from "react";
 import { useSite } from "@/lib/site";
 import { publicFile } from "@/lib/supabase";
 import { discountedFee } from "@/supabase/functions/_shared/eligibility";
-import { SectionHead, waLink, WhatsAppIcon } from "./ui";
+import { SectionHead } from "./ui";
 
 export function PolicyLink({ kind }: { kind: "conduct" | "refund" }) {
   const [opened, setOpened] = useState(false);
@@ -29,7 +29,7 @@ export function PolicyLink({ kind }: { kind: "conduct" | "refund" }) {
 }
 
 export function Fees() {
-  const { settings, content: { texts, sections, secretariat } } = useSite();
+  const { settings, content: { texts, sections } } = useSite();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -52,9 +52,9 @@ export function Fees() {
         })}
       </dl>
     </>}
-    {sections.advisers && secretariat[0]?.wa && <div className="mt-6 flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-line p-6">
-      <div className="max-w-2xl"><h3 className="font-semibold">{texts.advisersTitle}</h3><p className="mt-2 text-sm leading-relaxed text-slate">{texts.advisersLede}</p></div>
-      <a className="btn btn-teal" href={waLink(secretariat[0].wa,"I would like to register a delegation. Institution and campus: ___ . Number of delegations (1 or 2): ___ .")} target="_blank" rel="noopener noreferrer"><WhatsAppIcon />{texts.advisersCta}</a>
+    {sections.advisers && <div className="mt-6 flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-line p-6">
+      <div className="max-w-2xl"><h3 className="font-semibold">{texts.advisersTitle}</h3><p className="mt-2 text-sm leading-relaxed text-slate">A campus may send two delegations of seven students each. Select Institutional Delegation in the registration form. Individual registrations have no campus quota.</p></div>
+      <a className="btn btn-teal" href="#register">Go to registration</a>
     </div>}
   </section>;
 }

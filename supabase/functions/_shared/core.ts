@@ -216,6 +216,9 @@ export async function sendEmail(
 }
 
 export type Reg = {
+  delegation?: import("./validate.ts").Team | null;
+  age?: number | null; maarif_student_number?: string | null; experience?: string | null;
+  created_at?: string; policies_accepted_at?: string | null; proof_submitted_at?: string | null;
   id: string; ref: string; full_name: string; email: string; whatsapp: string; institution: string; category: string; reg_type: string;
   committee: string; seat: string; amount: number | null; currency: string | null; hold_expires_at: string | null; status: string;
 };
@@ -238,9 +241,15 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
     confirmed: { subject: "MAARIF MUN observer pass confirmed", body: "Dear {{name}},\n\nYour observer pass is confirmed. Please keep your reference {{ref}} for check-in." },
     rejected: { subject: "MAARIF MUN observer payment", body: "Dear {{name}},\n\nWe could not verify payment for observer registration {{ref}}. {{reason}} Please contact the Secretariat." },
   };
-  const t = r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
+  const teamTemplates:Record<string,{subject:string;body:string}>={
+    received:{subject:"Delegation {{ref}} — payment instructions",body:"Dear {{name}},\n\nYour seven places are held until {{holdUntil}}. Pay {{amount}} together. Open this private link for bank details and upload one receipt.\n{{paymentLink}}\n\n{{roster}}"},
+    receipt:{subject:"Receipt received — {{ref}}",body:"Dear {{name}}, we received the receipt for your delegation. Confirmation follows manual verification. Expected total {{amount}}."},
+    confirmed:{subject:"Delegation confirmed — {{ref}}",body:"Dear {{name}}, payment of {{amount}} has been verified. All seven places are confirmed.\n\n{{roster}}"},
+    rejected:{subject:"Delegation {{ref}} — payment issue",body:"We could not confirm the delegation. {{reason}} Please contact the Secretariat."}
+  };
+  const t = r.delegation ? teamTemplates[template] : r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
   if (!t) return { ok: false, error: `Template "${template}" missing` };
-  const vars = regVars(r, extra);
+  const vars = regVars(r, {...extra,roster:r.delegation?.members.map(m=>[m.committee,m.seat,m.name].join(" · ")).join("\n")??""});
   const res = await sendEmail(cfg, {
     to: [r.email], subject: render(t.subject, vars), text: render(t.body, vars), heading: render(t.subject, vars),
     replyTo: cfg.settings.replyTo || cfg.settings.adminRecipients?.[0],
@@ -253,16 +262,34 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
 export async function notifyAdmins(db: SupabaseClient, r: Reg, kind: "newRegistration" | "proofSubmitted", extra = "") {
   const cfg = await loadEmailConfig(db);
   if (cfg.settings.notify?.[kind] === false) return { ok: true };
-  const title = kind === "newRegistration" ? `New registration ${r.ref}` : `Payment proof received — ${r.ref}`;
+  const proof = kind === "proofSubmitted";
+  const observer = r.committee === "Observer";
+  const amount = r.amount == null ? "Not recorded" : `${r.currency || "PKR"} ${Number(r.amount).toLocaleString("en-US")}`;
+  const title = `${r.ref} · ${amount} · ${proof ? "Receipt to verify" : "New registration"}`;
+  const time = (value?: string | null) => value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short" }) + " PKT"
+    : "Not recorded";
+  const plain = (value: string) => value.replace(/\s+/g, " ").replace(/https?:\/\//gi, "").trim();
   const lines = [
-    `${kind === "newRegistration" ? "A new delegate has registered." : "A delegate has uploaded a payment receipt. Verify it in the dashboard."}`,
+    `Reference: ${r.ref}`, `Expected fee: ${amount}`,
+    `Participant: ${r.full_name}`,
+    proof ? "Receipt submitted. Check the credit in your account before confirming payment." : "Awaiting payment",
+    proof ? `Receipt uploaded: ${time(r.proof_submitted_at)}` : `Payment deadline: ${time(r.hold_expires_at)}`,
+    `Open registration: https://maarifmun.org/admin#/delegates/${encodeURIComponent(r.ref)}`,
     "",
-    `Reference: ${r.ref}`, `Name: ${r.full_name}`, `Email: ${r.email}`, `WhatsApp: ${r.whatsapp}`, `Institution: ${r.institution}`,
-    `Category: ${r.category}`, `Type: ${r.reg_type}`, `Committee: ${r.committee}`, `Seat: ${r.seat}`,
-    `Amount: ${regVars(r).amount}`, extra,
-    cfg.settings.siteUrl ? `\nDashboard: ${cfg.settings.siteUrl.replace(/\/$/, "")}/admin/#/delegates/${r.ref}` : "",
+    `Registered: ${time(r.created_at)}`,
+    ...(r.delegation?[]:[`Age: ${r.age ?? "Not recorded"}`]), `Institution: ${r.institution}`,
+    `Registration type: ${r.reg_type}`,
+    ...(r.maarif_student_number ? [`Maarif student registration number: ${r.maarif_student_number}`] : []),
+    `Email: ${r.email}`, `WhatsApp: ${r.whatsapp}`,
+    ...(r.delegation ? ["Delegation: "+(r.delegation.name||r.institution),"Head: "+r.full_name,"Seven delegates · "+(r.reg_type==="School Delegate"?"Maarif":"Non-Maarif"),...r.delegation.members.map(m=>[m.committee,m.seat,m.name,"Age "+m.age,m.number].filter(Boolean).join(" · "))] : observer ? ["Observer pass (no committee seat)"] : [
+      `Committee: ${r.committee}`, `Country or portfolio: ${r.seat}`,
+      `MUN experience: ${r.experience ? plain(r.experience) : "Not provided"}`,
+    ]),
+    `Code of Conduct and refund policy accepted: ${time(r.policies_accepted_at)}`,
+    ...(extra ? ["", plain(extra)] : []),
   ].join("\n");
-  const res = await sendEmail(cfg, { to: cfg.settings.adminRecipients ?? [], subject: `${title} · ${r.committee} · ${r.seat}`, text: lines, heading: title, replyTo: r.email });
+  const res = await sendEmail(cfg, { to: cfg.settings.adminRecipients ?? [], subject: title, text: lines, heading: title, replyTo: r.email });
   await logEmail(db, r.id, { template: `admin:${kind}`, to: (cfg.settings.adminRecipients ?? []).join(", "), ok: res.ok, error: res.error });
   return res;
 }
@@ -274,4 +301,5 @@ export async function logEmail(db: SupabaseClient, id: string, entry: Record<str
   await db.from("registrations").update({ email_log: log.slice(-50) }).eq("id", id);
 }
 
-export const REG_COLUMNS = "id, ref, full_name, email, whatsapp, institution, category, reg_type, committee, seat, amount, currency, hold_expires_at, status";
+export const ADMIN_DETAILS = "age, maarif_student_number, experience, created_at, policies_accepted_at";
+export const REG_COLUMNS = "delegation, id, ref, full_name, email, whatsapp, institution, category, reg_type, committee, seat, amount, currency, hold_expires_at, status";

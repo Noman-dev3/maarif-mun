@@ -1,7 +1,7 @@
 import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_shared/eligibility.ts";
 // Public: prove the email address with a code, then create a registration, hold the seat, email delegate + Secretariat.
-import { emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
-import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
+import { type Team,teamProblem,cleanTeam,emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
+import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, ADMIN_DETAILS, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 type Seat = { name: string };
 type Committee = { id: string; title: string; seats: Seat[] };
@@ -16,6 +16,11 @@ Deno.serve(async (req) => {
 
   if (!body || typeof body !== "object") return fail("Invalid request");
   const observer = body.observer === true;
+  const team = body.delegation as Team | undefined;
+  if(team!==undefined){
+    const problem=teamProblem(team,body.regType==="School Delegate");
+    if(observer || problem)return fail(problem||"Invalid registration.");
+  }
   const f = {
     fullName: tidy(clean(body.fullName, 120)), email: clean(body.email, 254).toLowerCase(), whatsapp: clean(body.whatsapp, 32),
     institution: tidy(clean(body.institution, 160)), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
@@ -24,18 +29,18 @@ Deno.serve(async (req) => {
   if (clean(body.botcheck, 10)) return fail("Rejected", 400);
   const invalid = nameError(f.fullName) || emailError(f.email) || phoneError(f.whatsapp) || schoolError(f.institution);
   if (invalid) return fail(invalid);
-  if (!observer && !f.seat) return fail("Please select a country or portfolio.");
+  if (!team && !observer && !f.seat) return fail("Please select a country or portfolio.");
   f.whatsapp = normalisePhone(f.whatsapp);
   const key = emailKey(f.email);
   const delegateType = f.regType;
   const studentNumber = delegateType === "School Delegate" && typeof body.studentNumber === "string" ? body.studentNumber.trim() : "";
-  if (delegateType === "School Delegate") {
+  if (!team && delegateType === "School Delegate") {
     const problem = studentNumberError(studentNumber);
     if (problem) return fail(problem);
   }
   if (!["School Delegate", "Private Delegate"].includes(delegateType)) return fail("Choose School Delegate or Private Delegate.");
-  const age = body.age;
-  if (!eligibleAge(age)) return fail("Enter an age from 12 to 20 in whole years.");
+  const age = team ? null : body.age;
+  if (!team && !eligibleAge(age)) return fail("Enter an age from 12 to 20 in whole years.");
   if (body.conductAccepted !== true || body.refundAccepted !== true)
     return fail("Please refresh the page and accept both policies before registering.");
 
@@ -62,7 +67,12 @@ Deno.serve(async (req) => {
   if (!policies?.conduct || !policies.refund || body.policySnapshot !== policySnapshot(policies))
     return fail("The policies have changed. Refresh and review them before registering.", 409);
   const version = await sha256(policySnapshot(policies));
-  if (observer) {
+  if(team){
+    f.committee="Delegation";
+    f.seat=team.members[0].seat;
+    f.experience="";
+    for(const m of team.members) if(!data.committees?.find(c=>c.id===m.committee)?.seats.some(x=>x.name===m.seat))return fail("Invalid allocation.");
+  } else if (observer) {
     f.committee = "Observer";
     f.category = "Observer";
     f.experience = "";
@@ -91,7 +101,11 @@ Deno.serve(async (req) => {
   if ((count ?? 0) >= 5) return fail("Too many registrations from this connection. Please try again later.", 429);
 
   await db.rpc("expire_holds");
-  if (!observer) {
+  if (team) {
+    const {data:occupied,error}=await db.rpc("seat_status");
+    if(error||!occupied)return fail("Cannot check availability.",503);
+    if(team.members.some(m=>occupied.some((x:Seat & {committee:string;seat:string})=>x.committee===m.committee && x.seat===m.seat)))return fail("A seat is unavailable. Review the allocations.",409,"seat_taken");
+  } else if (!observer) {
     const { data: ov, error: seatError } = await db.from("seat_overrides").select("status").eq("committee", f.committee).eq("seat", f.seat).maybeSingle();
     if (seatError) return fail("Please retry later.", 503);
     if (ov && ov.status !== "available") return fail(`${f.seat} is no longer available. Please choose another seat.`, 409, "seat_taken");
@@ -134,29 +148,33 @@ Deno.serve(async (req) => {
     : settings.pricing?.rates?.[f.category]?.[rateType];
   if (typeof configuredRate !== "number" || !Number.isFinite(configuredRate) || configuredRate <= 0)
     return fail("Pricing is unavailable. Please contact the Secretariat.", 503);
-  const amount = discountedFee(configuredRate, settings.pricing?.earlyBird, Date.now());
+  const amount = Math.round(discountedFee(configuredRate, settings.pricing?.earlyBird, Date.now())*(team?7:1)*100)/100;
+  if(team && body.total!==amount)return fail("Fee changed. Refresh and review the total.",409);
   const prefix = data.conference?.refPrefix ?? "MMUN-";
 
   let reg: Reg | null = null;
   for (let attempt = 0; attempt < 6 && !reg; attempt++) {
-    const ref = `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
+    const ref = team ? prefix+"D-"+crypto.randomUUID().slice(0,8).toUpperCase() : `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
-      maarif_student_number: studentNumber || null,
+      delegation:team?cleanTeam(team):null, maarif_student_number:team?null:studentNumber || null,
       policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
       ref, age, full_name: f.fullName, email: f.email, email_key: key, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
       reg_type: observer ? (rateType === "school" ? "Maarif Observer" : "Non-Maarif Observer") : delegateType,
-      committee: f.committee, seat: observer ? ref : f.seat, experience: f.experience || null,
+      committee: f.committee, seat: observer || team ? ref : f.seat, experience: f.experience || null,
       status: "pending_payment", hold_expires_at: new Date(Date.now() + holdHours * 3600_000).toISOString(),
       amount, currency: settings.currency ?? "PKR", access_token_hash: await sha256(token), ip_hash: ipHash,
-    }).select(REG_COLUMNS).single();
+    }).select(`${REG_COLUMNS}, ${ADMIN_DETAILS}`).single();
     if (!error) { reg = row as Reg; break; }
+    if(error.message.includes("duplicate participant"))return fail("A participant is already registered. Contact the Secretariat.",409);
+    if(error.message.includes("campus limit"))return fail("Two delegations are already registered for this campus.",409);
+    if(error.message.includes("one_seat")||error.message.includes("seat unavailable"))return fail("A selected seat is no longer available.",409,"seat_taken");
     if (error.code === "23505" && error.message.includes("registrations_active_seat"))
       return fail(`${f.seat} was just taken by another delegate. Please choose another seat.`, 409, "seat_taken");
     if (error.code !== "23505") { console.error(error); return fail("Could not save your registration. Please try again.", 500); }
   }
   if (!reg) return fail("Could not create a reference. Please try again.", 500);
 
-  const base = Deno.env.get("PUBLIC_SITE_URL") || "https://maarif-mun.vercel.app";
+  const base = Deno.env.get("PUBLIC_SITE_URL") || "https://maarifmun.org";
   const paymentLink = `${base}/pay/#ref=${encodeURIComponent(reg.ref)}&t=${token}`;
 
   const emails = Promise.allSettled([sendTemplate(db, reg, "received", { paymentLink }), notifyAdmins(db, reg, "newRegistration")]);

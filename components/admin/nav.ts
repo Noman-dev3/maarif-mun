@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-export const PAGES = ["overview", "delegates", "seats", "messages", "content", "payments", "emails", "team", "activity"] as const;
+export const PAGES = ["overview", "delegates", "teams", "seats", "messages", "content", "payments", "emails", "team", "activity"] as const;
 
 const subscribeHash = (cb: () => void) => { window.addEventListener("hashchange", cb); return () => window.removeEventListener("hashchange", cb); };
 

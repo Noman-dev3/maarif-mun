@@ -97,6 +97,7 @@ export default function AdminApp() {
 /* ───────────────────────── layout */
 const NAV = [
   { id: "overview", label: "Overview", icon: "home" },
+  { id: "teams", label:"Institutional Delegations", icon:"users" },
   { id: "delegates", label: "Registrations", icon: "users" },
   { id: "seats", label: "Seats", icon: "grid" },
   { id: "messages", label: "Messages", icon: "inbox" },
@@ -160,6 +161,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         </header>
         <main className="mx-auto max-w-[1280px] px-4 py-8 md:px-8">
           {page === "overview" && <Overview />}
+          {page === "teams" && <Delegates key="teams" teams param={param} />}
           {page === "delegates" && <Delegates param={param} />}
           {page === "seats" && <Seats />}
           {page === "messages" && <Messages />}
