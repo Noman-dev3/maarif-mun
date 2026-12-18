@@ -89,7 +89,7 @@ function Matrix({ c }: { c: Committee }) {
 }
 
 export default function Committees() {
-  const { content: { committees, texts, sections, programme },seatReady } = useSite();
+  const { content: { committees, texts, sections, programme, agendaNotice },seatReady } = useSite();
   const [active, setActive] = useState(committees[0]?.id ?? "");
   const c = committees.find((x) => x.id === active) ?? committees[0];
   if (!sections.committees || !c) return null;
@@ -128,13 +128,18 @@ export default function Committees() {
               <p className="mt-3 text-lg text-slate">{c.blurb}</p>
               <p className="mt-6 text-[16px] leading-[1.75] text-slate">{c.overview}</p>
               <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                {[["Agenda A", c.topicA], ["Agenda B", c.topicB]].map(([k, v]) => (
+                {[[agendaNotice ? "Theme A" : "Agenda A", c.topicA], [agendaNotice ? "Theme B" : "Agenda B", c.topicB]].map(([k, v]) => (
                   <div key={k} className="rounded-xl border border-line p-4">
                     <p className="text-sm text-mute">{k}</p>
                     <p className="mt-1.5 font-medium leading-snug">{v}</p>
                   </div>
                 ))}
               </div>
+              {agendaNotice && (
+                <p className="mt-4 rounded-xl bg-teal-l px-4 py-3 text-sm font-semibold text-teal-d">
+                  {agendaNotice}{c.id === "CC" && " Crisis scenarios will be revealed live during the conference."}
+                </p>
+              )}
             </div>
             <div>
               <dl className="divide-y divide-line rounded-2xl border border-line">

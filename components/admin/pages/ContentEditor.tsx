@@ -23,7 +23,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
   {id:"footer",label:"Footer & creator",keys:["footer"]},
   { id: "texts", label: "Page headings & text", keys: ["texts"] },
   { id: "intro", label: "3D intro captions", keys: ["intro","introControls"] },
-  { id: "committees", label: "Committees & seats", keys: ["committees"], note: "Add, remove or reorder committees and their seats. Seat names must stay unique within a committee." },
+  { id: "committees", label: "Committees & seats", keys: ["agendaNotice","committees"], note: "While the notice is filled in, the two topics appear as themes. Clear it when publishing the full agendas. Keep seat names unique within each committee." },
   { id: "schedule", label: "Schedule", keys: ["schedule", "scheduleNote","programme"] },
   { id: "people", label: "Secretariat & contact", keys: ["secretariat", "replyTime","contactCopy"] },
   { id: "resources", label: "Resources & policies", keys: ["policies", "resources","documents"], note: "Edit both policies here. Add PDFs up to 5 MB. Upload individual study guides under Committees & seats. Photos and documents are public." },
@@ -36,7 +36,7 @@ const LABELS: Record<string, string> = {
   about:"Conference gallery",advisers:"Institutional delegation information", creatorUrl:"Creator website (HTTPS)",creator:"Creator name", conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
   email: "Public email (optional)",
   wa: "WhatsApp number (digits, with country code)", q: "Question", a: "Answer", refPrefix: "Reference ID prefix", opening: "Opening date & time (ISO, with timezone)",
-  mapsUrl: "Google Maps link", guideUrl: "Study guide link", topicA: "Agenda A", topicB: "Agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",
+  mapsUrl: "Google Maps link", guideUrl: "Study guide link", agendaNotice: "Agenda announcement", topicA: "Theme or agenda A", topicB: "Theme or agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",
   flag: "Flag code (ISO, e.g. pk)", state: "State / delegation", aboutBody: "About paragraphs", navy: "Navy", teal: "Teal (buttons)", gold: "Gold (accents)", ink: "Text colour",
 };
 const human = (k: string) => LABELS[k] ?? k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).trim();
