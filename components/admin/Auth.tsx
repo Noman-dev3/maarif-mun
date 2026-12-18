@@ -79,6 +79,7 @@ export function Login({ onDone }: { onDone: () => void }) {
           {mode === "login" ? "Forgot your password?" : "Back to sign in"}
         </button>
       </form>
+      <a href="/executive/" className="mt-6 block text-center text-sm font-semibold text-teal">Executive sign-in →</a>
       <p className="mt-10 flex items-center gap-2 text-xs text-mute"><Icon name="shield" className="h-4 w-4" /> Protected by two-step verification</p>
     </AuthShell>
   );
