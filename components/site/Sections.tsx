@@ -27,6 +27,33 @@ export function Overview() {
             {sections.register && <a href="#register" className="btn btn-teal">{texts.overviewCta}</a>}
             {sections.committees && <a href="#committees" className="btn btn-line">{texts.overviewCta2}</a>}
           </div>
+          <details className="group mt-4 rounded-2xl bg-navy text-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal">
+              Become an Ambassador
+              <span aria-hidden="true" className="text-2xl leading-none text-gold group-open:rotate-45">+</span>
+            </summary>
+            <div className="px-5 pb-6">
+              <p>Represent Maarif MUN at your school, college or university. Introduce students to the committees and help them register.</p>
+              <h2 className="mt-5 font-semibold text-gold">Ambassador Programme · Tiers and rewards</h2>
+              <p className="mt-2 text-sm">Your tier depends on how many paid delegates you bring. The registration benefit applies to your own fee.</p>
+              <dl className="mt-3 divide-y divide-white/20">
+                {[
+                  ["Tier 3", "7–13", "1 delegation", "50% off your registration", "Certificate"],
+                  ["Tier 2", "14–20", "2 delegations", "Free registration", "Certificate"],
+                  ["Tier 1", "21 or more", "3+ delegations", "Free registration", "Certificate and a shout-out on the Maarif MUN Instagram page and stories"],
+                ].map(([tier, count, groups, benefit, recognition]) => (
+                  <div key={tier} className="py-4">
+                    <dt className="font-semibold"><span className="text-gold">{tier}</span> · {count} paid delegates ({groups})</dt>
+                    <dd className="mt-1">{benefit}</dd>
+                    <dd className="mt-1 text-sm text-white/90">{recognition}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="rounded-xl bg-white/10 p-4 text-sm"><strong className="text-gold">Top Ambassador Shield</strong><br />Only one shield is awarded on stage at the ceremony. It goes to the Tier 1 ambassador who brings the most paid delegates.</p>
+              <p className="mt-4 text-sm">Fewer than 7 paid delegates? You haven’t reached a tier yet. Your count carries forward, and each new paid delegate adds to it.</p>
+              {sections.contact && <a className="mt-3 inline-block font-semibold text-gold underline underline-offset-4" href="#contact">Ask the Secretariat about joining</a>}
+            </div>
+          </details>
         </div>
         <div className="rounded-2xl bg-navy p-6 text-white md:p-8">
           <div className="flex items-center justify-between gap-4">
