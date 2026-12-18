@@ -1,5 +1,6 @@
 "use client";
 
+import Passes from "./Passes";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useSite, type PublicSettings } from "@/lib/site";
 import { callFn, publicFile } from "@/lib/supabase";
@@ -149,12 +150,7 @@ function PaymentView({ link }: { link: string | null }) {
 
             {reg.team && <section className="mb-5 rounded-2xl bg-white p-6"><h2 className="font-semibold">Institutional delegation · {reg.ref}</h2><p>One collective payment for all seven delegates. A receipt requires manual verification.</p>{reg.team.map(m=><p className="mt-2 break-words text-sm" key={m.committee}>{m.committee} · {m.seat} · {m.name}</p>)}</section>}
             {reg.status === "paid" ? (
-              <div className="mx-auto max-w-xl overflow-hidden rounded-3xl bg-navy text-white">
-                <div className="flex items-center gap-3 border-b border-white/10 p-6"><Logo size={48} /><div><p className="font-semibold">{conference.name}</p><p className="text-sm text-white/60">{conference.edition} · {reg.team?"Delegation":observer ? "Observer" : "Delegate"} pass</p></div><span className="ml-auto rounded-full bg-teal px-3 py-1 text-xs font-semibold">Confirmed</span></div>
-                <div className="p-6"><p className="text-3xl font-semibold tracking-tight">{reg.name}</p><p className="mt-1 text-white/70">{reg.institution}</p>
-                  <dl className="mt-6 grid grid-cols-2 gap-5 text-sm">{[[observer ? "Access" : "Committee", reg.committee], [reg.team?"Common country":observer ? "Registration" : "Seat", reg.team?reg.team[0].seat:observer ? reg.regType : reg.seat], ["Reference", reg.ref]].map(([k, v]) => <div key={k}><dt className="text-white/50">{k}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}</dl></div>
-                <p className="bg-white/5 px-6 py-4 text-sm text-white/70">Your registration is confirmed. Check your email for confirmation. See you on {conference.dates}.</p>
-              </div>
+              <Passes reference={ref} token={token} institution={reg.institution}/>
             ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (
               <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 text-center">
                 <p className="text-2xl font-semibold tracking-tight">{reg.status === "expired" ? "Your payment window has expired" : "This registration is closed"}</p>

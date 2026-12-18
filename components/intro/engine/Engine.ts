@@ -273,7 +273,7 @@ export class Engine {
     const I = T.impact;
     const tl = gsap.timeline({
       defaults: { ease: "none" },
-      scrollTrigger: { trigger: section, start: "top top", end: "bottom bottom", scrub: 1.2 },
+      scrollTrigger: { trigger: section, start: "top top", end: "bottom 112%", scrub: 0.45 },
       onUpdate: () => {
         this.cb.onProgress?.(tl.time());
       },

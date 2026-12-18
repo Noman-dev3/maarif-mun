@@ -120,7 +120,7 @@ export default function Committees() {
           })}
         </div>
 
-        <div id="committee-panel" role="tabpanel" aria-labelledby={`tab-${c.id}`} className="mt-6 rounded-3xl bg-white p-6 md:p-10">
+        <div key={c.id} id="committee-panel" role="tabpanel" aria-labelledby={`tab-${c.id}`} className="mt-6 rounded-3xl bg-white p-6 md:p-10">
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-14">
             <div>
               <p className="text-sm font-semibold text-teal">{c.id}</p>

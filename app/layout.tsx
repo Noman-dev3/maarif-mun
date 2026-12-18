@@ -24,7 +24,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="antialiased">
+    <html lang="en" className="antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `
+          if (!/[/]admin([/]|$)/.test(location.pathname)) {
+            let theme;
+            try { theme = localStorage.getItem("mmun-theme"); } catch {}
+            document.documentElement.dataset.theme = theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          }` }} />
+      </head>
       <body>{children}<Performance /></body>
     </html>
   );

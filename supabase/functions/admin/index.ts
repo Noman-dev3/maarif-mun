@@ -4,7 +4,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CORS, EMAIL_RE, fail, json, loadEmailConfig, REG_COLUMNS, type Reg, sendEmail, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 const NEED: Record<string, "admin" | "owner"> = {
-  fee:"owner",editTeam:"admin",cancelTeam:"admin",verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
+  checkin:"admin",fee:"owner",editTeam:"admin",cancelTeam:"admin",verify: "admin", reject: "admin", resend: "admin", "test-email": "owner", reopen: "admin",
   "create-admin": "owner", "set-role": "owner", "remove-admin": "owner",
 };
 
@@ -32,6 +32,13 @@ Deno.serve(async (req) => {
   };
 
   switch (action) {
+    case "checkin": {
+      try {
+        const {inspectPass}=await import("../_shared/passes.ts");
+        const result=await inspectPass(db,String(b.code??""),me.user.id,b.admit===true);
+        return result ? json({ok:true,...result}) : fail("Invalid, replaced or inactive pass.",404);
+      } catch { return fail("Check-in unavailable. Refresh before admitting anyone.",503); }
+    }
     case "fee": {
       const r=await loadReg();
       if(!r || typeof b.version!=="string" || typeof b.reason!=="string" || !b.reason.trim() ||

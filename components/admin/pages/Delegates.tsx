@@ -1,4 +1,6 @@
 "use client";
+
+import { institutionName, reportedCampus } from "@/lib/institution";
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useMemo, useState } from "react";
@@ -64,8 +66,8 @@ const csvCell = (v: unknown) => {
 };
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
-  const head = ["Delegation name","Student","Student age","Student number","Member committee","Allocation","Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes"];
-  const lines = rows.flatMap((r) => (r.delegation?.members??[null]).map((m,i) => [r.delegation?.name,m?.name,m?.age,m?.number,m?.committee,m?.seat,r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, i?"":r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? ""].map(csvCell).join(",")));
+  const head = ["Delegation name","Student","Student age","Student number","Member committee","Allocation","Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes", "Institution group", "Maarif campus"];
+  const lines = rows.flatMap((r) => (r.delegation?.members??[null]).map((m,i) => [r.delegation?.name,m?.name,m?.age,m?.number,m?.committee,m?.seat,r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, i?"":r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? "", institutionName(r.institution, r.reg_type), reportedCampus(r.institution, r.reg_type)].map(csvCell).join(",")));
   const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -91,10 +93,11 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
+    const schoolQuery = institutionName(t).toLowerCase();
     const phone = /^[+\d ().-]+$/.test(t) ? (normalisePhone(t) || t).replace(/\D/g, "") : "";
     const list = regs.filter((r) =>
       (status ? effectiveStatus(r) === status : effectiveStatus(r) !== "rejected") && (!committee || r.committee === committee || r.delegation?.members.some(m=>m.committee===committee)) &&
-      (!t || (phone && (normalisePhone(r.whatsapp) || r.whatsapp).replace(/\D/g, "").includes(phone)) ||
+      (!t || institutionName(r.institution, r.reg_type).toLowerCase().includes(schoolQuery) || (phone && (normalisePhone(r.whatsapp) || r.whatsapp).replace(/\D/g, "").includes(phone)) ||
         [r.full_name, r.email, r.ref, r.institution, r.whatsapp, r.seat, r.reg_type, r.committee,JSON.stringify(r.delegation??"")].some((v) => v.toLowerCase().includes(t))));
     return [...list].sort((a, b) => sort === "name" ? a.full_name.localeCompare(b.full_name) : sort === "old" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
   }, [regs, q, status, committee, sort, effectiveStatus]);
@@ -105,7 +108,7 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
         actions={<Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
-          <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, WhatsApp, email, reference…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
+          <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, institution, WhatsApp, email, reference…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All except rejected</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
           <Select value={committee} onChange={(e) => setCommittee(e.target.value)} aria-label="Committee"><option value="">All committees</option><option value="Observer">Observers</option>{content.committees.map((c) => <option key={c.id}>{c.id}</option>)}</Select>
           <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option></Select>
@@ -122,7 +125,8 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
                     <p className="mt-0.5 text-[13px]"><span className="text-mute">WhatsApp </span><WhatsAppNumber value={r.whatsapp} /></p>
                   </td>
                   <td className="px-4 py-3"><p className="font-medium">{r.committee}</p><p className="text-[12px] text-mute">{r.delegation?r.delegation.members[0].seat:r.seat}</p></td>
-                  <td className="px-4 py-3"><p className="max-w-[220px] truncate">{r.institution}</p><p className="text-[12px] text-mute">{r.reg_type}</p></td>
+                  <td className="px-4 py-3"><p className="max-w-[220px] truncate" title={r.institution}>{institutionName(r.institution, r.reg_type)}</p>
+                    {reportedCampus(r.institution, r.reg_type) && <p className="text-sm text-slate">{reportedCampus(r.institution, r.reg_type)} Campus</p>}<p className="text-[12px] text-mute">{r.reg_type}</p></td>
                   <td className="tnum px-4 py-3">{r.fees?.[0] && <p className="text-xs text-teal-d">{feeLabels[r.fees[0].kind]}</p>}{r.amount != null ? money(Number(r.amount), r.currency ?? "PKR") : "—"}</td>
                   <td className="px-4 py-3"><Badge status={effectiveStatus(r)} /></td>
                   <td className="whitespace-nowrap px-4 py-3 text-mute">{fmtDate(r.created_at)}</td>
@@ -249,6 +253,8 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {row("Email", <a className="text-teal" href={`mailto:${reg.email}`}>{reg.email}</a>)}
             {row("WhatsApp", <WhatsAppNumber value={reg.whatsapp} />)}
             {row("Institution", reg.institution)}
+            {row("Institution group", institutionName(reg.institution, reg.reg_type))}
+            {reportedCampus(reg.institution, reg.reg_type) && row("Campus", reportedCampus(reg.institution, reg.reg_type))}
             {reg.maarif_student_number && row("Maarif student registration number", reg.maarif_student_number)}
             {row("Policies accepted", reg.policies_accepted_at ? new Date(reg.policies_accepted_at).toLocaleString("en-GB") : "No acknowledgement recorded")}
             {!reg.delegation && row("Age", reg.age)}

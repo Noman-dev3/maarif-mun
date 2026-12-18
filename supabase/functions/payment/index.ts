@@ -24,6 +24,13 @@ Deno.serve(async (req) => {
     if (!b || typeof b !== "object") return fail("Invalid request.");
     const a = await authorise(String(b.ref ?? ""), String(b.token ?? ""));
     if (!a) return fail("This payment link is not valid.", 404);
+    if(b.action==="passes"){
+      if(a.reg.status!=="paid")return fail("Only confirmed registrations can access passes.",403);
+      try {
+        const {preparePasses}=await import("../_shared/passes.ts");
+        return json({ok:true,cards:(await preparePasses(a.db,a.reg)).cards});
+      }catch{return fail("Could not load passes. Please retry or contact the Secretariat.",503);}
+    }
     await a.db.rpc("expire_holds");
     const { data: r } = await a.db.from("registrations").select("status").eq("id", a.reg.id).single();
     const g = a.reg;

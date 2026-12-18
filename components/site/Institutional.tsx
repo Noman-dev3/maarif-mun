@@ -1,4 +1,5 @@
 "use client";
+import { campusName, affiliationError, registrationInstitution } from "@/lib/institution";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Committee } from "@/lib/content";
@@ -176,7 +177,7 @@ export default function Institutional({ now }: { now: number }) {
     if (!live || !settings.registrationOpen || busy) return;
     if (step === 1) {
       const msg =
-        schoolError(info.institution) ||
+        (school ? (!campusName(info.institution) || affiliationError(info.institution, true, schoolError) ? "Enter your campus for the delegation limit." : "") : schoolError(info.institution)) ||
         nameError(info.fullName) ||
         emailError(info.email) ||
         phoneError(info.whatsapp);
@@ -208,6 +209,7 @@ export default function Institutional({ now }: { now: number }) {
     setBusy(true);
     const result = await callFn<{ ref: string; token: string }>("register", {
       ...info,
+      institution: registrationInstitution(info.institution, school),
       delegation: team,
       total,
       conductAccepted: conduct,
@@ -240,7 +242,7 @@ export default function Institutional({ now }: { now: number }) {
         void advance();
       }}
     >
-      <h3 className="text-xl font-semibold">
+      <h3 key={step} className="step-title text-xl font-semibold">
         Step {step} of 3 ·{" "}
         {
           [
@@ -265,7 +267,7 @@ export default function Institutional({ now }: { now: number }) {
                 className="field mt-1"
                 value={info.regType}
                 onChange={(e) => {
-                  setInfo({ ...info, regType: e.target.value });
+                  setInfo({ ...info, regType: e.target.value, institution: "" });
                   setTeam({
                     ...team,
                     members: team.members.map((m) => ({ ...m, number: "" })),
@@ -291,7 +293,7 @@ export default function Institutional({ now }: { now: number }) {
                 <label key={key}>
                   {
                     [
-                      "Institution and campus",
+                      school ? "Campus (required for delegations)" : "Institution and campus",
                       "Head’s full name",
                       "Head’s email",
                       "Head’s WhatsApp",
@@ -326,7 +328,7 @@ export default function Institutional({ now }: { now: number }) {
       ) : (
         <>
           <p className="break-words">
-            {info.institution} · {team.name} ·{" "}
+            {registrationInstitution(info.institution, school)} · {team.name} ·{" "}
             {school ? "Maarif" : "Non-Maarif"}
             <br />
             {info.fullName} · {info.email} · {info.whatsapp}

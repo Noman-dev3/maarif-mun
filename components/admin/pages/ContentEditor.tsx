@@ -16,6 +16,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
   {id:"navigation",label:"Header & navigation",keys:["navigation"]},
   {id:"overview",label:"Overview & gallery headings",keys:["highlights"]},
   {id:"fees",label:"Eligibility & fee labels",keys:["fees"],note:"Set amounts and early-bird dates in Payments."},
+  {id:"passes",label:"Passes & confirmation emails",keys:["passDesign"],note:"Committee colours and pass details appear on confirmed passes, PDFs and confirmation emails. Set dates and venue under Conference details. Edit email wording in Email & API."},
   {id:"registration",label:"Registration & observers",keys:["participation","registrationSteps","allocationPolicy"]},
   {id:"institutions",label:"Institutional delegations",keys:["institutional"]},
   {id:"payment",label:"Payment page",keys:["paymentCopy"],note:"Bank accounts, instructions and receipt settings are managed in Payments."},
@@ -166,6 +167,8 @@ export default function ContentEditor() {
   const g = GROUPS.find((x) => x.id === group)!;
 
   const validate = () => {
+    if(Object.values(draft.passDesign.colours).some(c=>!/^#[a-f0-9]{6}$/i.test(c)))return "Use six-digit hex colours for passes.";
+    if([draft.passDesign.delegateTitle,draft.passDesign.observerTitle].some(t=>!t.trim()||t.length>32)||!draft.passDesign.entryNote.trim()||draft.passDesign.entryNote.length>155)return "Enter pass titles up to 32 characters and an entry note up to 155 characters.";
     if (!draft.policies.conduct.trim() || !draft.policies.refund.trim()) return "Both policies are required.";
     if (draft.intro.captions.length !== defaultContent.intro.captions.length) return "Keep one caption for each intro scene. Clear its text to leave a scene blank.";
     if (!secureUrl(draft.footer.creatorUrl) || !secureUrl(draft.conference.mapsUrl)) return "Use full HTTPS addresses for the creator and venue links.";

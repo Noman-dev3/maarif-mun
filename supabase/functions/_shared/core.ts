@@ -54,9 +54,11 @@ export async function loadEmailConfig(db: SupabaseClient) {
 export const render = (tpl: string, vars: Record<string, string>) =>
   tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => vars[k] ?? "");
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-export function emailHtml(text: string, heading: string) {
+type Message = { to: string[]; subject: string; text: string; heading: string; replyTo?: string;
+  passHtml?: string; footer?: string; files?: {filename:string; content:string; cid?:string}[] };
+export function emailHtml(text: string, heading: string, msg?:Message) {
   const paras = esc(text)
     .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#00897b;font-weight:600;word-break:break-all">$1</a>')
     .split(/\n{2,}/)
@@ -65,9 +67,9 @@ export function emailHtml(text: string, heading: string) {
   return `<!doctype html><html><body style="margin:0;background:#f5f7fa;font-family:Helvetica,Arial,sans-serif;color:#10203d">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7fa;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
-<tr><td style="background:#0b1e47;padding:24px 28px;color:#ffffff"><div style="font-size:18px;font-weight:700;letter-spacing:.02em">MAARIF MUN</div><div style="font-size:13px;color:#e2ae46;margin-top:4px">${esc(heading)}</div></td></tr>
-<tr><td style="padding:28px;font-size:15px">${paras}</td></tr>
-<tr><td style="padding:18px 28px;border-top:1px solid #e3e7ee;font-size:12px;color:#7a8499">MAARIF MUN · 2nd Edition · Hayatabad Campus, Peshawar</td></tr>
+<tr><td style="background:#0b1e47;padding:24px 28px;color:#ffffff;border-bottom:4px solid #d7aa56"><strong style="font-size:18px;letter-spacing:2px">MAARIF MUN</strong><br><span style="font-size:11px;letter-spacing:2px;color:#e0c188">CONFERENCE SECRETARIAT</span></td></tr>
+<tr><td style="padding:26px 24px 12px;font-size:15px;line-height:1.55;overflow-wrap:anywhere"><h1 style="margin:0 0 20px;font-size:22px;line-height:1.25;color:#10203d">${esc(heading)}</h1>${paras}${msg?.passHtml??""}</td></tr>
+<tr><td style="padding:18px 24px;border-top:1px solid #e3e7ee;font-size:12px;color:#52647a">${esc(msg?.footer || "Conference Secretariat · Hayatabad Campus, Peshawar")}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -81,10 +83,27 @@ const wrapBase64 = (value: string) => value.match(/.{1,76}/g)?.join("\r\n") ?? v
 const safeHeader = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
 const encodedHeader = (value: string) => /^[\x20-\x7e]*$/.test(value) ? safeHeader(value) : "=?UTF-8?B?" + base64Utf8(safeHeader(value)) + "?=";
 
+export function mimeBody(msg:Message,headers:string[],boundary:string) {
+  const alt=boundary+"_alt",related=boundary+"_related";
+  const part=(f:NonNullable<Message["files"]>[number],sep:string)=>[
+    "--"+sep, "Content-Type: "+(f.cid?(f.filename.endsWith(".jpg")?"image/jpeg":"image/png"):"application/pdf"),
+    "Content-Transfer-Encoding: base64",
+    ...(f.cid?["Content-ID: <"+f.cid+">"]:[]),
+    'Content-Disposition: '+(f.cid?"inline":"attachment")+'; filename="'+f.filename+'"',"",wrapBase64(f.content)
+  ];
+  return [...headers,"","--"+boundary,'Content-Type: multipart/alternative; boundary="'+alt+'"',"",
+    "--"+alt,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",wrapBase64(base64Utf8(msg.text)),
+    "--"+alt,'Content-Type: multipart/related; boundary="'+related+'"',"",
+    "--"+related,"Content-Type: text/html; charset=UTF-8","Content-Transfer-Encoding: base64","",wrapBase64(base64Utf8(emailHtml(msg.text,msg.heading,msg))),
+    ...(msg.files??[]).filter(f=>f.cid).flatMap(f=>part(f,related)),
+    "--"+related+"--","--"+alt+"--",...(msg.files??[]).filter(f=>!f.cid).flatMap(f=>part(f,boundary)),
+    "--"+boundary+"--",""].join("\r\n").replace(/(^|\r\n)\./g,"$1..");
+}
+
 async function sendSmtpEmail(
   settings: PrivateSettings,
   password: string,
-  msg: { to: string[]; subject: string; text: string; heading: string; replyTo?: string },
+  msg: Message,
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   const host = safeHeader(settings.smtpHost || "smtp.gmail.com");
   const port = Number(settings.smtpPort ?? 465);
@@ -159,16 +178,9 @@ async function sendSmtpEmail(
       "Date: " + new Date().toUTCString(),
       "Message-ID: <" + crypto.randomUUID() + "@" + host + ">",
       "MIME-Version: 1.0",
-      "Content-Type: multipart/alternative; boundary=\"" + boundary + "\"",
+      "Content-Type: multipart/mixed; boundary=\"" + boundary + "\"",
     ];
-    const plain = wrapBase64(base64Utf8(msg.text));
-    const html = wrapBase64(base64Utf8(emailHtml(msg.text, msg.heading)));
-    const body = [
-      ...headers, "",
-      "--" + boundary, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", plain,
-      "--" + boundary, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", html,
-      "--" + boundary + "--", "",
-    ].join("\r\n").replace(/(^|\r\n)\./g, "$1..");
+    const body = mimeBody(msg,headers,boundary);
     await writer.write(new TextEncoder().encode(body + "\r\n.\r\n"));
     const sent = await reply();
     if (sent.code !== 250) throw new Error("SMTP " + sent.code + ": " + sent.message.slice(0, 240));
@@ -185,7 +197,7 @@ async function sendSmtpEmail(
 
 export async function sendEmail(
   cfg: { settings: PrivateSettings; apiKey: string; smtpPassword?: string },
-  msg: { to: string[]; subject: string; text: string; heading: string; replyTo?: string },
+  msg: Message,
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   const { settings, apiKey, smtpPassword } = cfg;
   const to = msg.to.filter((x) => EMAIL_RE.test(x));
@@ -203,7 +215,8 @@ export async function sendEmail(
         to,
         subject: msg.subject,
         text: msg.text,
-        html: emailHtml(msg.text, msg.heading),
+        html: emailHtml(msg.text, msg.heading,msg),
+        attachments: msg.files?.map(f=>({filename:f.filename,content:f.content,...(f.cid?{content_id:f.cid,content_type:f.filename.endsWith(".jpg")?"image/jpeg":"image/png"}:{content_type:"application/pdf"})})),
         ...(msg.replyTo && EMAIL_RE.test(msg.replyTo) ? { reply_to: msg.replyTo } : {}),
       }),
     });
@@ -250,8 +263,21 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
   const t = template==="confirmed" && r.amount===0 ? {subject:"Registration confirmed · {{ref}}",body:"Dear {{name}},\n\nYour registration {{ref}} is confirmed. No payment is required.\n\n{{roster}}"} : r.delegation ? teamTemplates[template] : r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
   if (!t) return { ok: false, error: `Template "${template}" missing` };
   const vars = regVars(r, {...extra,roster:r.delegation?.members.map(m=>[m.committee,m.seat,m.name].join(" · ")).join("\n")??""});
+  let pack;
+  if(template==="confirmed"){
+    if(r.status!=="paid")return {ok:false,error:"Pass requires confirmation"};
+    try {
+      const {preparePasses}=await import("./passes.ts");
+      pack=await preparePasses(db,r);
+    } catch {
+      const error="Pass generation failed. Retry the confirmation from Registrations.";
+      await logEmail(db,r.id,{template,to:r.email,ok:false,error});
+      return {ok:false,error};
+    }
+  }
   const res = await sendEmail(cfg, {
-    to: [r.email], subject: render(t.subject, vars), text: render(t.body, vars), heading: render(t.subject, vars),
+    passHtml:pack?.html,files:pack?.files,footer:pack?.footer,
+    to: [r.email], subject: render(t.subject, vars), text: render(t.body, vars)+(pack?"\n\nPlease bring the attached PDF pass and original proof of age. Each pass is personal and checked at entry.":""), heading: render(t.subject, vars),
     replyTo: cfg.settings.replyTo || cfg.settings.adminRecipients?.[0],
   });
   await logEmail(db, r.id, { template, to: r.email, ok: res.ok, error: res.error });

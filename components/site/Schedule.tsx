@@ -54,7 +54,7 @@ export default function Schedule() {
           </div>
           <p className="mt-6 text-sm leading-relaxed text-mute">{scheduleNote}</p>
         </div>
-        <div role="tabpanel" aria-live="polite">
+        <div key={day} role="tabpanel" aria-live="polite">
           {days.map((d) => (
             <div key={d.label} className="mb-10 last:mb-0">
               {day === "all" && <p className="mb-2 text-sm font-semibold text-teal">{d.label} · {d.date}</p>}

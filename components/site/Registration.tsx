@@ -1,5 +1,7 @@
 "use client";
 
+import { affiliationError, registrationInstitution, institutionName } from "@/lib/institution";
+import {passColour,contrast} from "@/supabase/functions/_shared/passStyle";
 import Institutional from "./Institutional";
 import { eligibleAge, discountedFee, policySnapshot } from "@/supabase/functions/_shared/eligibility";
 import { emailError, mailDomainError, nameError, phoneError, studentNumberError, schoolError } from "@/supabase/functions/_shared/validate";
@@ -18,7 +20,7 @@ type Errors = Partial<Record<keyof Form, string>>;
 
 function validate(f: Form): Errors {
   const e: Errors = {};
-  const checks: [keyof Form, string][] = [["name", nameError(f.name)], ["email", emailError(f.email)], ["whatsapp", phoneError(f.whatsapp)], ["institution", schoolError(f.institution)]];
+  const checks: [keyof Form, string][] = [["name", nameError(f.name)], ["email", emailError(f.email)], ["whatsapp", phoneError(f.whatsapp)], ["institution", affiliationError(f.institution, f.regType === "School Delegate", schoolError)]];
   if (f.regType === "School Delegate") checks.push(["studentNumber", studentNumberError(f.studentNumber)]);
   for (const [k, message] of checks) if (message) e[k] = message;
   if (!eligibleAge(Number(f.age))) e.age = "Enter your age in whole years from 12 to 20.";
@@ -33,7 +35,7 @@ function validate(f: Form): Errors {
 type Status = { k: "idle" } | { k: "sending" } | { k: "error"; msg: string };
 
 export default function Registration() {
-  const { content: { committees, secretariat, policies, conference, registrationSteps, allocationPolicy, texts, sections, institutional,participation:copy }, settings, live, loaded, seatReady,refreshSeats } = useSite();
+  const { content: { committees, secretariat, policies, conference, passDesign, registrationSteps, allocationPolicy, texts, sections, institutional,participation:copy }, settings, live, loaded, seatReady,refreshSeats } = useSite();
   const [f, setF] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [tried, setTried] = useState(false);
@@ -57,6 +59,7 @@ export default function Registration() {
     if (patch.committee !== undefined) setNotice("");
     if (patch.committee !== undefined && patch.committee !== f.committee) next.seat = patch.seat ?? "";
     if (next.regType !== "School Delegate") next.studentNumber = "";
+    if (patch.regType !== undefined && patch.regType !== f.regType && (f.regType || patch.regType === "School Delegate")) next.institution = "";
     setF(next);
     if (patch.email !== undefined) { setVerify(null); setCode(""); }
     if (tried) setErrors(validate(next));
@@ -99,7 +102,7 @@ export default function Registration() {
       if (problem) { setErrors({ email: problem }); setStatus({ k: "idle" }); requestAnimationFrame(() => summary.current?.focus()); return; }
     }
     const r = await callFn<{ ref: string; token: string }>("register", {
-      ...f, age: Number(f.age), policySnapshot: policySnapshot(policies),
+      ...f, institution: registrationInstitution(f.institution, f.regType === "School Delegate"), age: Number(f.age), policySnapshot: policySnapshot(policies),
       regType: f.regType, fullName: f.name, botcheck: bot, emailCode,
     });
     if (r.ok) {
@@ -123,8 +126,10 @@ export default function Registration() {
   const a11y = (k: keyof Form) => ({ id: `reg-${k}`, "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `reg-${k}-err` : undefined });
   const count = Object.keys(errors).length;
 
-  const pass = f;
-  const passCommittee = committees.find((c) => c.id === pass.committee);
+  const maarif = f.regType === "School Delegate";
+  const groupName = institutionName(f.institution);
+  const pass = { ...f, institution: registrationInstitution(f.institution, maarif) };
+  const accent = passColour(f.observer ? "Observer" : f.committee, passDesign.colours);
   const rateType = f.regType === "Private Delegate" ? "private" : "school";
   const baseFee = f.observer && f.regType
     ? settings.observerFees[rateType === "school" ? "maarif" : "nonMaarif"]
@@ -217,8 +222,10 @@ export default function Registration() {
                       {err("studentNumber") ?? <span className="mt-1.5 block text-sm text-mute">Enter the number shown on your school record, including any leading zeros.</span>}
                     </label>
                   )}
-                  <label className="sm:col-span-2"><span className="text-sm font-medium">School, college or university</span>
-                    <input {...a11y("institution")} className="field mt-1.5" autoComplete="organization" placeholder={f.regType === "Private Delegate" ? "Enter Independent if unaffiliated" : ""} value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}</label>
+                  <label className="sm:col-span-2"><span className="text-sm font-medium">{maarif ? "Campus (optional)" : "School, college or university"}</span>
+                    <input {...a11y("institution")} className="field mt-1.5" autoComplete={maarif ? "off" : "organization"} required={!maarif} placeholder={maarif ? "e.g. Hayatabad or Abdara" : f.regType === "Private Delegate" ? "Enter Independent if unaffiliated" : ""} value={f.institution} onChange={(e) => update({ institution: e.target.value })} />{err("institution")}
+                    {!maarif && groupName !== f.institution.trim() && <span className="mt-1 block text-sm text-mute">Institution group: {groupName}</span>}
+                  </label>
                 </fieldset>
 
                 {!f.observer && <>
@@ -277,28 +284,21 @@ export default function Registration() {
             )}
           </div>
 
-          <aside className="space-y-6" aria-label="Pass preview and process">
-            <div className="overflow-hidden rounded-3xl bg-navy text-white shadow-[0_30px_80px_-30px_rgba(11,30,71,0.6)]">
-              <div className="flex items-center gap-3 border-b border-white/10 p-5">
+          <aside className="space-y-6" aria-label="Registration details">
+            <div className="overflow-hidden rounded-3xl border border-line bg-white shadow-sm">
+              <div className="flex items-center gap-3 p-5 transition-colors" style={{backgroundColor:accent,color:contrast(accent)}}>
                 <Logo size={44} />
-                <div>
-                  <p className="font-semibold">{conference.name}</p>
-                  <p className="text-xs text-white/60">{conference.edition} · {f.observer ? "Observer" : "Delegate"} pass</p>
+                <div><p className="text-xs font-semibold uppercase tracking-widest">{conference.name}</p>
+                  <p className="text-xl font-bold">{f.observer ? "Observer" : f.committee || "Delegate registration"}</p>
                 </div>
-                <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Preview</span>
               </div>
-              <div className="p-5">
-                <p className={`text-2xl font-semibold tracking-tight ${pass.name ? "" : "text-white/40"}`}>{pass.name || "Your name"}</p>
-                <p className={`mt-1 text-sm ${pass.institution ? "text-white/70" : "text-white/35"}`}>{pass.institution || "School, college or university"}</p>
-                <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
-                  {(f.observer ? [["Access", "Observer"], ["Affiliation", !f.regType ? "" : rateType === "school" ? "Maarif" : "Non-Maarif"]] : [["Committee", passCommittee?.id ?? ""], ["Seat", pass.seat], ["Age", pass.age], ["Ref ID", "On submission"]]).map(([k, v]) => (
-                    <div key={k}><dt className="text-white/50">{k}</dt><dd className={`mt-0.5 font-medium ${v ? "" : "text-white/35"}`}>{v || "—"}</dd></div>
-                  ))}
-                </dl>
+              <div className="space-y-2 break-words p-5">
+                {pass.name && <p className="text-xl font-semibold">{pass.name}</p>}
+                {pass.institution && <p className="text-sm text-slate">{pass.institution}</p>}
+                {!f.observer && pass.seat && <p className="font-semibold">{pass.seat}</p>}
+                <p className="text-sm">{conference.dates} · {conference.venue}</p>
               </div>
-              <div className="flex items-center justify-between bg-white/5 px-5 py-3 text-xs text-white/60">
-                <span>{conference.dates}</span><span>Hayatabad Campus</span>
-              </div>
+              <p className="bg-navy p-5 text-sm text-white">After confirmation, you’ll receive your personal QR pass by email with a PDF for printing or offline use.</p>
             </div>
 
             {!f.observer && <ol className="rounded-3xl bg-mist p-6">

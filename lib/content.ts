@@ -1,4 +1,5 @@
 // The export and the CMS seed share one fallback to prevent conflicting eligibility rules.
+import {passDefaults} from "@/supabase/functions/_shared/passStyle";
 import seed from "@/supabase/seed-content.json";
 
 export type ScheduleItem = { time: string; part: string; title: string; note: string; venue: string; dress: string; feature?: boolean };
@@ -36,6 +37,7 @@ export function secureUrl(raw:string) {
 }
 
 export const defaultContent = { ...seed,
+  passDesign:passDefaults,
   secretariat: seed.secretariat as (typeof seed.secretariat[number] & { email?: string })[],
   sections: {...seed.sections, intro:true, header:true, resources:true, tracking:true, footer:true, floatingWhatsApp:true},
   navigation: {home:"Home", committees:"Committees", schedule:"Schedule", resources:"Resources", contact:"Contact", register:"Register", registerNow:"Register now", menu:"Menu", close:"Close"},

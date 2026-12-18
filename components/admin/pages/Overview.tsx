@@ -1,5 +1,7 @@
 "use client";
 
+import { institutionName } from "@/lib/institution";
+
 import { useMemo } from "react";
 import { useData, useSeatMap } from "../data";
 import { go } from "../nav";
@@ -44,7 +46,7 @@ export default function Overview() {
       return { id: c.id, total: c.seats.length, taken: t, pending: p };
     });
     const cats = ["Delegates","Observers"].map((name) => ({ name, n: st.filter((x) => (x.r.committee === "Observer") === (name === "Observers") && x.s !== "expired" && x.s !== "rejected" && x.s !== "cancelled").reduce((n,x)=>n+size(x.r),0) }));
-    const institutions = new Set(regs.map((r) => r.institution.trim().toLowerCase())).size;
+    const institutions = new Set(regs.map((r) => institutionName(r.institution, r.reg_type).toLowerCase())).size;
     return { total: regs.reduce((n,r)=>n+size(r),0), paid: paid.reduce((n,x)=>n+size(x.r),0), verify: by("proof_submitted"), awaiting: by("pending_payment"), revenue, outstanding, totalSeats, taken, held, days, committees, cats, institutions };
   }, [regs, content, effectiveStatus, seatMap]);
 

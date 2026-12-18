@@ -80,8 +80,8 @@ function IntroScene() {
             if (hint.current) hint.current.style.opacity = String(Math.max(0, 1 - t / 2.2));
             const exit = Math.max(0, Math.min(1, (t - T.exit) / (T.end - T.exit)));
             if (title.current) {
-              title.current.style.opacity = String(Math.min(1, exit * 1.15));
-              title.current.style.pointerEvents = exit > 0.9 ? "auto" : "none";
+              title.current.style.opacity = String(exit * exit * (3 - 2 * exit));
+              title.current.style.transform = `scale(${1.025 - 0.025 * exit})`;
             }
             setNeedsLoad(t > NEEDS_SECONDARY);
           },
@@ -223,6 +223,7 @@ function IntroScene() {
         {/* Scene 07: the book's title page becomes the first page of the website */}
         <div ref={title} className="paper absolute inset-0 flex items-center justify-center" style={{ opacity: 0, pointerEvents: "none" }} aria-hidden="true">
           <TitlePage />
+          <div aria-hidden="true" className="intro-blend absolute inset-x-0 bottom-0 h-[25%]" />
         </div>
       </div>
     </section>

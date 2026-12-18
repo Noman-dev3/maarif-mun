@@ -7,6 +7,7 @@ import { Logo } from "@/components/site/ui";
 import { AuthShell, Login, MfaEnroll, MfaVerify, NewPassword } from "./Auth";
 import { DataProvider, useData, type Admin } from "./data";
 import { Icon, ToastProvider } from "./ui";
+import CheckIn from "./pages/CheckIn";
 import Overview from "./pages/Overview";
 import Delegates from "./pages/Delegates";
 import Seats from "./pages/Seats";
@@ -99,6 +100,7 @@ const NAV = [
   { id: "overview", label: "Overview", icon: "home" },
   { id: "teams", label:"Institutional Delegations", icon:"users" },
   { id: "delegates", label: "Registrations", icon: "users" },
+  { id: "checkin", label: "Pass check-in", icon: "shield", min:"admin" as const },
   { id: "seats", label: "Seats", icon: "grid" },
   { id: "messages", label: "Messages", icon: "inbox" },
   { id: "content", label: "Website content", icon: "edit", min: "admin" as const },
@@ -160,6 +162,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[13px] font-semibold hover:border-ink/40">View site <Icon name="ext" className="h-3.5 w-3.5" /></a>
         </header>
         <main className="mx-auto max-w-[1280px] px-4 py-8 md:px-8">
+          {page === "checkin" && can("admin") && <CheckIn key={param} code={param}/>}
           {page === "overview" && <Overview />}
           {page === "teams" && <Delegates key="teams" teams param={param} />}
           {page === "delegates" && <Delegates param={param} />}
