@@ -20,13 +20,14 @@ export default function Contact() {
   const [name, setName] = useState("");
   const [school, setSchool] = useState("");
   const [email, setEmail] = useState("");
+  const [replyEmail, setReplyEmail] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<Status>({ k: "idle" });
   const [bot, setBot] = useState("");
 
   const person = secretariat[to] ?? secretariat[0] ?? { name: "", wa: "", role: "", phone: "" };
-  const text = `Assalam o Alaikum ${person.name}. I am writing about ${topic.toLowerCase()} for ${conference.name} ${conference.edition}.${name ? `\n\nName: ${name}` : ""}${school ? `\nSchool / University: ${school}` : ""}${msg ? `\n\n${msg}` : ""}`;
+  const text = `Assalam o Alaikum ${person.name}. I am writing about ${topic.toLowerCase()} for ${conference.name} ${conference.edition}.${name ? `\n\nName: ${name}` : ""}${school ? `\nSchool / University: ${school}` : ""}${replyEmail.trim() ? `\nEmail: ${replyEmail.trim()}` : ""}${msg ? `\n\n${msg}` : ""}`;
 
   const sendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +64,9 @@ export default function Contact() {
                   <p className="font-semibold">{p.name}</p>
                   <p className="text-sm text-slate">{p.role}</p>
                   <p className="tnum mt-0.5 text-sm text-mute">{p.phone}</p>
+                  {p.email && !emailError(p.email) && (
+                    <a className="mt-1 block text-sm font-medium text-teal hover:underline [overflow-wrap:anywhere]" href={`mailto:${encodeURIComponent(p.email.trim()).replace("%40", "@")}`}>{p.email.trim()}</a>
+                  )}
                 </div>
                 <div className="flex w-full gap-2 sm:w-auto">
                   <CopyButton value={p.phone} className="flex-1 rounded-full border border-line px-4 py-2 text-sm font-medium hover:border-ink sm:flex-none" />
@@ -84,7 +88,7 @@ export default function Contact() {
           <div className="rounded-3xl bg-white p-6 md:p-8">
             <div role="tablist" aria-label="How to contact" className="inline-flex rounded-full bg-mist p-1">
               {(["whatsapp", "email"] as const).map((m) => (
-                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { if (m === "email" && topic === DELEGATION) setTopic(TOPICS[0]); setMode(m); setStatus({ k: "idle" }); }} className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${mode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}>
+                <button key={m} role="tab" aria-selected={mode === m} onClick={() => { if (m === "email" && topic === DELEGATION) setTopic(TOPICS[0]); setErr({}); setMode(m); setStatus({ k: "idle" }); }} className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${mode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}>
                   {m === "whatsapp" ? "WhatsApp" : "Email"}
                 </button>
               ))}
@@ -97,7 +101,10 @@ export default function Contact() {
                 <button type="button" onClick={() => setStatus({ k: "idle" })} className="btn btn-line mt-6">Send another message</button>
               </div>
             ) : (
-              <form className="mt-6 grid gap-4 sm:grid-cols-2" noValidate onSubmit={mode === "email" ? sendEmail : (e) => { e.preventDefault(); window.open(waLink(person.wa, text), "_blank", "noopener"); }}>
+              <form className="mt-6 grid gap-4 sm:grid-cols-2" noValidate onSubmit={mode === "email" ? sendEmail : (e) => { e.preventDefault();
+                const problem = replyEmail.trim() && emailError(replyEmail);
+                if (problem) { setErr({ replyEmail: problem }); return; }
+                window.open(waLink(person.wa, text), "_blank", "noopener"); }}>
                 <label className="sm:col-span-2">
                   <span className="text-sm font-medium">Topic</span>
                   <select className="field mt-1.5" value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.filter((t) => mode === "whatsapp" || t !== DELEGATION).map((t) => <option key={t}>{t}</option>)}</select>
@@ -120,11 +127,17 @@ export default function Contact() {
                   <input className="field mt-1.5" value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" aria-invalid={!!err.school} />
                   {err.school && <span className="mt-1 block text-sm text-[#c0392b]">{err.school}</span>}
                 </label>
-                {mode === "email" && (
+                {mode === "email" ? (
                   <label className="sm:col-span-2">
                     <span className="text-sm font-medium">Your email</span>
                     <input className="field mt-1.5" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-invalid={!!err.email} />
                     {err.email && <span className="mt-1 block text-sm text-[#c0392b]">{err.email}</span>}
+                  </label>
+                ) : (
+                  <label className="sm:col-span-2">
+                    <span className="text-sm font-medium">Your email (optional)</span>
+                    <input className="field mt-1.5" type="email" value={replyEmail} onChange={(e) => { setReplyEmail(e.target.value); setErr({}); }} autoComplete="email" aria-invalid={!!err.replyEmail} />
+                    {err.replyEmail && <span role="alert" className="mt-1 block text-sm text-[#c0392b]">{err.replyEmail}</span>}
                   </label>
                 )}
                 <label className="sm:col-span-2">

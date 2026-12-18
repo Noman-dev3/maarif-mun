@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { supabase, publicFile } from "@/lib/supabase";
 import { secureUrl, defaultContent, type SiteContent } from "@/lib/content";
 import { Flag } from "@/components/site/ui";
+import { emailError } from "@/supabase/functions/_shared/validate";
 import { mergeContent } from "@/lib/site";
 import { useData } from "../data";
 import { Btn, Card, Icon, ImageField, Input, PageHead, SaveBar, Textarea, Toggle, uploadSiteFile, useToast } from "../ui";
@@ -32,6 +33,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
 
 const LABELS: Record<string, string> = {
   about:"Conference gallery",advisers:"Institutional delegation information", creatorUrl:"Creator website (HTTPS)",creator:"Creator name", conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
+  email: "Public email (optional)",
   wa: "WhatsApp number (digits, with country code)", q: "Question", a: "Answer", refPrefix: "Reference ID prefix", opening: "Opening date & time (ISO, with timezone)",
   mapsUrl: "Google Maps link", guideUrl: "Study guide link", topicA: "Agenda A", topicB: "Agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",
   flag: "Flag code (ISO, e.g. pk)", state: "State / delegation", aboutBody: "About paragraphs", navy: "Navy", teal: "Teal (buttons)", gold: "Gold (accents)", ink: "Text colour",
@@ -77,6 +79,7 @@ function Node({ k, v, onChange, depth }: { k: string; v: J; onChange: (v: J) => 
   if (typeof v === "boolean") return <div className="flex items-center justify-between gap-4 py-1"><span className="text-[14px] font-medium">{human(k)}</span><Toggle checked={v} onChange={onChange} label={human(k)} /></div>;
   if (typeof v === "number") return <Labeled k={k}><Input type="number" value={v} onChange={(e) => onChange(Number(e.target.value))} /></Labeled>;
   if (typeof v === "string") {
+    if (k === "email") return <Labeled k={k}><Input type="email" autoComplete="off" maxLength={254} value={v} onChange={(e) => onChange(e.target.value.trim())} /></Labeled>;
     if (k.endsWith("Pdf")) return <PdfUpload label={human(k)} value={v} change={onChange} />;
     if (/^#[0-9a-f]{6}$/i.test(v)) return <Labeled k={k}><div className="flex gap-2"><input type="color" value={v} onChange={(e) => onChange(e.target.value)} className="h-10 w-14 cursor-pointer rounded-lg border border-line" aria-label={human(k)} /><Input value={v} onChange={(e) => onChange(e.target.value)} /></div></Labeled>;
     if (/logo|image|photo|qr/i.test(k)) return <Labeled k={k}><ImageField value={v} onChange={onChange} folder="content" label={human(k)} /></Labeled>;
@@ -125,7 +128,7 @@ function ListEditor({ k, list, onChange, depth }: { k: string; list: J[]; onChan
                   </button>
                   <Controls i={i} n={list.length} move={move} remove={() => onChange(list.filter((_, j) => j !== i))} duplicate={() => onChange([...list.slice(0, i + 1), structuredClone(item), ...list.slice(i + 1)])} />
                 </div>
-                {open === i && <div className="border-t border-line p-4"><Node k="" v={item} onChange={(nv) => onChange(list.map((x, j) => (j === i ? nv : x)))} depth={depth + 1} /></div>}
+                {open === i && <div className="border-t border-line p-4"><Node k="" v={k === "secretariat" ? {email: "", ...item as Record<string, J>} : item} onChange={(nv) => onChange(list.map((x, j) => (j === i ? nv : x)))} depth={depth + 1} /></div>}
               </>
             ) : (
               <div className="flex items-start gap-2 p-2">
@@ -168,6 +171,10 @@ export default function ContentEditor() {
     if (!secureUrl(draft.footer.creatorUrl) || !secureUrl(draft.conference.mapsUrl)) return "Use full HTTPS addresses for the creator and venue links.";
     if (!draft.footer.creator.trim()) return "Enter the creator name.";
     if (draft.sections.register && !draft.committees.length) return "Registration requires at least one committee.";
+    for (const p of draft.secretariat) {
+      const problem = p.email && emailError(p.email);
+      if (problem) return `${p.name || "Secretariat"} — ${problem}`;
+    }
     if (draft.secretariat.some(p=>p.wa && !/^[1-9]\d{8,14}$/.test(p.wa))) return "Enter WhatsApp numbers with country code, digits only.";
     if (new Set(draft.committees.map(c=>c.id.trim().toUpperCase())).size!==draft.committees.length) return "Use a unique ID for each committee.";
     for (const c of draft.committees) {

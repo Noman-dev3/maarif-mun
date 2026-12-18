@@ -151,6 +151,15 @@ const fill = async (input, value) =>
     (b) => b.textContent,
   );
   for (const label of groups) await click(label);
+  await click("Secretariat & contact");
+  await click(ad.content.secretariat[0].name);
+  const address = document.querySelector('input[type="email"]');
+  assert.equal(address.value, "");
+  await fill(address, "broken");
+  await click("Save changes");
+  assert.equal(saved, undefined);
+  assert.match(notices.at(-1), /valid email/);
+  await fill(address, "contact+team@maarifmun.org");
   await click("Footer & creator");
   const get = (value) =>
     [...document.querySelectorAll("input")].find((i) => i.value === value);
@@ -164,6 +173,22 @@ const fill = async (input, value) =>
   await click("Save changes");
   assert.equal(saved?.footer.creator, "Example", notices.at(-1));
   assert.deepEqual(saved.committees, ad.content.committees);
+  const Contact = require("../components/site/Contact").default;
+  assert.doesNotMatch(render(Contact), /mailto:/);
+  ctx.content = site.mergeContent(defaultContent, saved);
+  assert.match(render(Contact), /mailto:contact%2Bteam@maarifmun.org/);
+  await act(async () => root.render(React.createElement(Contact)));
+  let opened;
+  window.open = url => { opened = decodeURIComponent(url); };
+  const reply = document.querySelector('input[type="email"]');
+  await fill(reply, "broken");
+  await click("Open WhatsApp chat");
+  assert.equal(opened, undefined);
+  await fill(reply, "visitor@maarifmun.org");
+  await click("Open WhatsApp chat");
+  assert.match(opened, /Email: visitor@maarifmun.org/);
+  await click("Email");
+  assert.equal(document.querySelector('input[type="email"]').value, "");
   await act(async () => root.unmount());
   console.log(
     "Passed navigation, footer, publication and URL checks for",
