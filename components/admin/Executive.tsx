@@ -1,4 +1,5 @@
 "use client";
+import AttendanceDownload from "@/components/admin/AttendanceDownload";
 import ExecutiveGate from "./ExecutiveGate";
 import {useEffect,useState} from "react";
 import {callFn} from "@/lib/supabase";
@@ -55,7 +56,7 @@ export default function Executive(){
    <div><p className="text-sm font-semibold text-teal">MAARIF MUN · EXECUTIVE</p><h1 className="text-3xl font-semibold">{name} · {role}</h1></div>
    <button onClick={()=>{void callFn("executive",{action:"logout",token:session.token});login(null);set(null)}}>Sign out</button>
   </header>
-  {report.canScan&&<ExecutiveGate token={session.token}/>}
+  {report.canScan&&<><ExecutiveGate token={session.token}/><AttendanceDownload token={session.token}/></>}
   <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5">
    <div><h2 className="text-xl font-semibold">{new Set(rows.map(r=>r.ref)).size} registrations · {rows.length} participants</h2>
     <p className="text-sm">{rows.filter(r=>r.status==="Confirmed").length} confirmed · {rows.filter(r=>r.status==="Pending").length} pending · All statuses included in export</p></div>
