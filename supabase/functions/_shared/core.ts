@@ -56,7 +56,7 @@ export const render = (tpl: string, vars: Record<string, string>) =>
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-type Message = { to: string[]; subject: string; text: string; heading: string; replyTo?: string;
+type Message = { to: string[]; cc?: string; subject: string; text: string; heading: string; replyTo?: string;
   passHtml?: string; footer?: string; files?: {filename:string; content:string; cid?:string}[] };
 export function emailHtml(text: string, heading: string, msg?:Message) {
   const paras = esc(text)
@@ -165,7 +165,7 @@ async function sendSmtpEmail(
     await command(base64Utf8(username), [334]);
     await command(base64Utf8(password.replace(/\s+/g, "")), [235]);
     await command("MAIL FROM:<" + fromEmail + ">", [250]);
-    for (const recipient of recipients) await command("RCPT TO:<" + recipient + ">", [250, 251]);
+    for (const recipient of [...recipients, ...(msg.cc ? [msg.cc] : [])]) await command("RCPT TO:<" + recipient + ">", [250, 251]);
     await command("DATA", [354]);
 
     const boundary = "mmun_" + crypto.randomUUID().replace(/-/g, "");
@@ -173,6 +173,7 @@ async function sendSmtpEmail(
     const headers = [
       "From: " + from,
       "To: " + recipients.join(", "),
+      ...(msg.cc ? ["Cc: " + msg.cc] : []),
       ...(msg.replyTo && EMAIL_RE.test(msg.replyTo) ? ["Reply-To: " + safeHeader(msg.replyTo)] : []),
       "Subject: " + encodedHeader(msg.subject),
       "Date: " + new Date().toUTCString(),
@@ -202,8 +203,10 @@ export async function sendEmail(
   const { settings, apiKey, smtpPassword } = cfg;
   const to = msg.to.filter((x) => EMAIL_RE.test(x));
   if (!to.length) return { ok: false, error: "No recipients" };
+  const copy = msg.cc?.trim();
+  const cc = copy && EMAIL_RE.test(copy) && !to.some(x => x.toLowerCase() === copy.toLowerCase()) ? copy : undefined;
   if (smtpPassword && settings.smtpUsername)
-    return await sendSmtpEmail(settings, smtpPassword, { ...msg, to });
+    return await sendSmtpEmail(settings, smtpPassword, { ...msg, to, cc });
   if (!apiKey) return { ok: false, error: "Gmail SMTP is not configured and no Resend fallback key is set." };
   if (!settings.fromEmail) return { ok: false, error: "Sender address not set" };
   try {
@@ -213,6 +216,7 @@ export async function sendEmail(
       body: JSON.stringify({
         from: (settings.fromName || "MAARIF MUN") + " <" + settings.fromEmail + ">",
         to,
+        ...(cc ? { cc: [cc] } : {}),
         subject: msg.subject,
         text: msg.text,
         html: emailHtml(msg.text, msg.heading,msg),
@@ -263,12 +267,16 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
   const t = template==="confirmed" && r.amount===0 ? {subject:"Registration confirmed · {{ref}}",body:"Dear {{name}},\n\nYour registration {{ref}} is confirmed. No payment is required.\n\n{{roster}}"} : r.delegation ? teamTemplates[template] : r.committee === "Observer" ? observerTemplates[template] : cfg.settings.templates?.[template];
   if (!t) return { ok: false, error: `Template "${template}" missing` };
   const vars = regVars(r, {...extra,roster:r.delegation?.members.map(m=>[m.committee,m.seat,m.name].join(" · ")).join("\n")??""});
-  let pack;
+  let pack, cc: string | undefined;
   if(template==="confirmed"){
     if(r.status!=="paid")return {ok:false,error:"Pass requires confirmation"};
     try {
       const {preparePasses}=await import("./passes.ts");
       pack=await preparePasses(db,r);
+      if (r.committee !== "Observer") {
+        const { data } = await db.from("secrets").select("value").eq("name", "DELEGATE_PASS_CC").maybeSingle();
+        cc = data?.value;
+      }
     } catch {
       const error="Pass generation failed. Retry the confirmation from Registrations.";
       await logEmail(db,r.id,{template,to:r.email,ok:false,error});
@@ -276,7 +284,7 @@ export async function sendTemplate(db: SupabaseClient, r: Reg, template: string,
     }
   }
   const res = await sendEmail(cfg, {
-    passHtml:pack?.html,files:pack?.files,footer:pack?.footer,
+    cc, passHtml:pack?.html,files:pack?.files,footer:pack?.footer,
     to: [r.email], subject: render(t.subject, vars), text: render(t.body, vars)+(pack?"\n\nPlease bring the attached PDF pass and original proof of age. Each pass is personal and checked at entry.":""), heading: render(t.subject, vars),
     replyTo: cfg.settings.replyTo || cfg.settings.adminRecipients?.[0],
   });
