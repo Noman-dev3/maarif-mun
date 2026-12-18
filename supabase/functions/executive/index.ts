@@ -35,9 +35,35 @@ Deno.serve(async req => {
    await access().update({session_digest:null,valid_until:null}).eq("session_digest",digest);
    return json({ok:true});
   }
-  if(action!=="report") return denied();
-  const {data:user}=await access().select("display_name,designation").eq("session_digest",digest).gt("valid_until",time()).maybeSingle();
+  if(!["report","inspect","admit"].includes(action)) return denied();
+  const {data:user}=await access().select("display_name,designation,scanner_id").eq("session_digest",digest).gt("valid_until",time()).maybeSingle();
   if(!user) return denied();
+  if(action!=="report"){
+   if(!user.scanner_id) return denied();
+   const invalid=()=>json({ok:true,state:"invalid"});
+   if(typeof code!=="string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(code)) return invalid();
+   const pass=await db.from("event_passes").select("registration_id,fingerprint").eq("code",code).maybeSingle();
+   if(pass.error) throw pass.error;
+   if(!pass.data) return invalid();
+   const {data:r,error}=await db.from("registrations").select("id,ref,institution,delegation,full_name,committee,seat")
+    .eq("id",pass.data.registration_id).eq("status","paid").maybeSingle();
+   if(error) throw error;
+   if(!r) return invalid();
+   for(const {name,committee,seat} of r.delegation?.members ?? [{name:r.full_name,committee:r.committee,seat:r.committee==="Observer"?"General access":r.seat}]){
+    if(await sha256(JSON.stringify([r.id,r.ref,name,committee,seat]))!==pass.data.fingerprint) continue;
+    const person={ok:true,name,committee,seat,institution:r.institution,ref:r.ref};
+    if(action==="admit"){
+     const ins=await db.from("event_entries").insert({code,staff_id:user.scanner_id});
+     if(!ins.error) return json({...person,state:"admitted"});
+     if(ins.error.code!=="23505") throw ins.error;
+    }
+    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Karachi"}).format(new Date());
+    const entry=await db.from("event_entries").select("scanned_at").eq("code",code).eq("event_day",today).maybeSingle();
+    if(entry.error || (action==="admit"&&!entry.data)) throw Error();
+    return json({...person,state:entry.data?"used":"valid",time:entry.data?.scanned_at});
+   }
+   return invalid();
+  }
   const dg=user.designation==="Director-General";
   const [{data:content,error:ce},{data:holds,error:he}]=await Promise.all([
    db.from("site_content").select("data").single(),db.rpc("seat_status")]);
@@ -76,6 +102,6 @@ Deno.serve(async req => {
    }
    if(data.length<400) break;
   }
-  return json({ok:true,rows,seats,name:user.display_name,role:user.designation});
+  return json({ok:true,canScan:!!user.scanner_id,rows,seats,name:user.display_name,role:user.designation});
  }catch{return fail("Unable to load the dashboard. Please retry.",503)}
 });
