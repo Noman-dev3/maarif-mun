@@ -17,7 +17,7 @@ export function Overview() {
   ];
   return (
     <section id="about" className="bg-white pt-24 md:pt-32" aria-labelledby="about-title">
-      <div className="wrap grid gap-12 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-16">
+      <div className="wrap grid gap-y-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-x-16">
         <div>
           <p className="text-[15px] font-medium text-teal">{conference.edition} · {conference.dates}</p>
           {resources.announcement && <p className="mt-3 rounded-xl bg-gold-l p-3 text-navy">{resources.announcement}</p>}
@@ -27,7 +27,8 @@ export function Overview() {
             {sections.register && <a href="#register" className="btn btn-teal">{texts.overviewCta}</a>}
             {sections.committees && <a href="#committees" className="btn btn-line">{texts.overviewCta2}</a>}
           </div>
-          <details className="group mt-4 rounded-2xl bg-navy text-white">
+        </div>
+          <details className="group col-span-full md:order-last rounded-2xl bg-navy text-white">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal">
               Become an Ambassador
               <span aria-hidden="true" className="text-2xl leading-none text-gold group-open:rotate-45">+</span>
@@ -36,16 +37,21 @@ export function Overview() {
               <p>Represent Maarif MUN at your school, college or university. Introduce students to the committees and help them register.</p>
               <h2 className="mt-5 font-semibold text-gold">Ambassador Programme · Tiers and rewards</h2>
               <p className="mt-2 text-sm">Your tier depends on how many paid delegates you bring. The registration benefit applies to your own fee.</p>
-              <dl className="mt-3 divide-y divide-white/20">
+              <dl className="my-5 grid gap-3 md:grid-cols-3">
                 {[
-                  ["Tier 3", "7–13", "1 delegation", "50% off your registration", "Certificate"],
-                  ["Tier 2", "14–20", "2 delegations", "Free registration", "Certificate"],
-                  ["Tier 1", "21 or more", "3+ delegations", "Free registration", "Certificate and a shout-out on the Maarif MUN Instagram page and stories"],
-                ].map(([tier, count, groups, benefit, recognition]) => (
-                  <div key={tier} className="py-4">
-                    <dt className="font-semibold"><span className="text-gold">{tier}</span> · {count} paid delegates ({groups})</dt>
-                    <dd className="mt-1">{benefit}</dd>
-                    <dd className="mt-1 text-sm text-white/90">{recognition}</dd>
+                  ["Tier 3", "7–13", "1 delegation", "50% OFF"],
+                  ["Tier 2", "14–20", "2 delegations", "FREE"],
+                  ["Tier 1", "21+", "3+ delegations", "FREE"],
+                ].map(([tier, count, groups, benefit]) => (
+                  <div key={tier} className="rounded-2xl bg-mist p-4 text-ink lg:p-6">
+                    <dt className="font-semibold text-slate">{tier}</dt>
+                    <dd className="mt-2 text-3xl font-bold tracking-tight text-navy">{benefit}</dd>
+                    <dd className="mt-1 text-sm font-medium text-teal">Ambassador registration</dd>
+                    <dd className="mt-4 border-t border-line pt-3 text-sm">
+                      <strong>{count} paid delegates</strong> ({groups})
+                    </dd>
+                    <dd className="mt-2 text-sm">Certificate of Appreciation</dd>
+                    {tier === "Tier 1" && <dd className="mt-1 text-sm text-teal">Plus a shout-out on the Maarif MUN Instagram page and stories</dd>}
                   </div>
                 ))}
               </dl>
@@ -54,7 +60,6 @@ export function Overview() {
               {sections.contact && <a className="mt-3 inline-block font-semibold text-gold underline underline-offset-4" href="#contact">Ask the Secretariat about joining</a>}
             </div>
           </details>
-        </div>
         <div className="rounded-2xl bg-navy p-6 text-white md:p-8">
           <div className="flex items-center justify-between gap-4">
             <div>
