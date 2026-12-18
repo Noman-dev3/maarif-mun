@@ -1,9 +1,10 @@
 "use client";
+import ExecutiveGate from "./ExecutiveGate";
 import {useEffect,useState} from "react";
 import {callFn} from "@/lib/supabase";
 import {columns,download,grouped,headings,type Entry} from "@/lib/committee-report";
 
-type Report={rows:Entry[];name:string;role:string;seats:{committee:string;seat:string;status:string}[]};
+type Report={canScan:boolean;rows:Entry[];name:string;role:string;seats:{committee:string;seat:string;status:string}[]};
 type Session={token:string;until:string};
 const button="rounded-xl bg-navy px-4 py-3 text-sm font-semibold text-white disabled:opacity-50";
 const field="rounded-xl border border-line bg-white px-4 py-3 text-sm";
@@ -51,9 +52,10 @@ export default function Executive(){
  const visible=grouped(rows.filter(r=>(!room||room===r.committee)&&columns(r,dg).join(" ").toLowerCase().includes(term.trim().toLowerCase())));
  return <main className="min-h-svh bg-mist p-4 text-navy md:p-10"><div className="mx-auto grid grid-cols-1 max-w-7xl gap-5">
   <header className="flex flex-wrap items-center justify-between gap-3">
-   <div><p className="text-sm font-semibold text-teal">MAARIF MUN · VIEW ONLY</p><h1 className="text-3xl font-semibold">{name} · {role}</h1></div>
+   <div><p className="text-sm font-semibold text-teal">MAARIF MUN · EXECUTIVE</p><h1 className="text-3xl font-semibold">{name} · {role}</h1></div>
    <button onClick={()=>{void callFn("executive",{action:"logout",token:session.token});login(null);set(null)}}>Sign out</button>
   </header>
+  {report.canScan&&<ExecutiveGate token={session.token}/>}
   <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5">
    <div><h2 className="text-xl font-semibold">{new Set(rows.map(r=>r.ref)).size} registrations · {rows.length} participants</h2>
     <p className="text-sm">{rows.filter(r=>r.status==="Confirmed").length} confirmed · {rows.filter(r=>r.status==="Pending").length} pending · All statuses included in export</p></div>
