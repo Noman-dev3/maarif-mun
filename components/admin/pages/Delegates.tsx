@@ -1,5 +1,6 @@
 "use client";
 
+import { download } from "@/lib/committee-report";
 import { institutionName, reportedCampus } from "@/lib/institution";
 /* eslint-disable @next/next/no-img-element */
 
@@ -78,6 +79,26 @@ function exportCsv(rows: Registration[], status: (r: Registration) => string) {
 
 export default function Delegates({ param,teams=false }: { param?: string;teams?:boolean }) {
   const { regs:all, content, effectiveStatus, loading } = useData();
+  const [exporting,setExporting]=useState(false);
+  async function exportAll(){
+    setExporting(true);
+    try {
+      const list:Registration[]=[];
+      for(let offset=0;;offset+=400){
+        const {data,error}=await supabase().from("registrations").select("id,ref,created_at,full_name,email,whatsapp,reg_type,committee,seat,status,hold_expires_at,institution,delegation").order("created_at").order("id").range(offset,offset+399);
+        if(error) throw error;
+        list.push(...(data as unknown as Registration[]));
+        if(data.length<400) break;
+      }
+      download(list.flatMap(r=>(r.delegation?.members??[null]).map(m=>({
+        committee:m?.committee??r.committee, seat:m?.seat??(r.committee==="Observer"?"General access":r.seat),
+        name:m?.name??r.full_name, institution:r.institution,team:r.delegation?.name??"",type:r.reg_type,
+        status:effectiveStatus(r)==="paid"?"Confirmed":(["pending_payment","proof_submitted"].includes(effectiveStatus(r))?"Pending":STATUS[effectiveStatus(r)]?.label??effectiveStatus(r)),
+        ref:r.ref,date:r.created_at,email:r.email,phone:r.whatsapp
+      }))),true);
+    }catch{window.alert("Could not export all registrations. Refresh and try again.")}
+    finally{setExporting(false)}
+  }
   const regs=useMemo(()=>teams?all.filter(r=>r.delegation):all,[teams,all]);
   const initialStatus = param?.startsWith("status:") ? param.slice(7) : "";
   const [q, setQ] = useState("");
@@ -105,7 +126,7 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
   return (
     <>
       <PageHead title={teams?"Institutional Delegations":"Delegates & observers"} sub={`${rows.length} registrations · ${rows.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
-        actions={<Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn>} />
+        actions={<div className="flex flex-wrap gap-2"><Btn variant="line" disabled={exporting} onClick={exportAll}>{exporting?"Preparing…":"Export all by committee (CSV)"}</Btn><Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn></div>} />
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
           <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, institution, WhatsApp, email, reference…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
