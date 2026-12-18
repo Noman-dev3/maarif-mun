@@ -148,7 +148,7 @@ function IntroScene() {
 
         {/* loader */}
         <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-1000"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-300"
           style={{ opacity: phase === "loading" ? 1 : 0 }}
           role="status"
           aria-live="polite"
@@ -163,7 +163,7 @@ function IntroScene() {
         </div>
 
         {/* prologue / scroll cue */}
-        <div ref={hint} className="pointer-events-none absolute inset-x-0 bottom-10 flex flex-col items-center gap-4 text-center transition-opacity duration-700" style={{ opacity: phase === "loading" ? 0 : 1 }}>
+        <div ref={hint} className="pointer-events-none absolute inset-x-0 bottom-16 md:bottom-10 flex flex-col items-center gap-4 text-center transition-opacity duration-700" style={{ opacity: phase === "loading" ? 0 : 1 }}>
           <p className="text-sm text-white/60">{intro.prologue}</p>
           <p className="text-lg font-semibold tracking-tight text-white">MAARIF MUN · {conference.edition}</p>
           {!still && (
@@ -205,7 +205,7 @@ function IntroScene() {
         )}
 
         {/* controls */}
-        <div className="absolute bottom-6 right-6 flex items-center gap-5 md:bottom-10 md:right-14">
+        <div className="absolute bottom-4 right-16 flex items-center gap-5 md:bottom-10 md:right-20">
           {!still && (
             <button type="button" onClick={() => setSound((s) => !s)} className="text-sm font-medium text-white/60 transition-colors hover:text-white" aria-pressed={sound}>
               Sound {sound ? "on" : "off"}

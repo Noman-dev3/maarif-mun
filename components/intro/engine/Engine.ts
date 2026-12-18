@@ -7,7 +7,6 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { AssetLoader, BASE, disposeObject } from "./assets";
-import { Earth } from "./earth";
 import { Space } from "./space";
 import { GavelSet } from "./gavel";
 import { FlagRing, FLAG_CODES } from "./flagRing";
@@ -22,9 +21,9 @@ gsap.registerPlugin(ScrollTrigger);
 /** Everything the scroll timeline animates. The render loop only reads from this. */
 export function initialState() {
   return {
-    fade: 1, cam: 0, upMix: 0, align: 0, spin: 0, reticle: 0, cloudAmt: 1, regionClear: 0,
-    blockIn: 0, gavelIn: 0, windup: 0, swing: 0, gavelOut: 0,
-    ringIn: 0, ringSpin: 0, ringOut: 0, earthDim: 1,
+    fade: 1, cam: 4, upMix: 1,
+    blockIn: 1, gavelIn: 1, windup: 0, swing: 0, gavelOut: 0,
+    ringIn: 0, ringSpin: 0, ringOut: 0, ringDim: 1,
     bookIn: 0, bookTurn: 0, cover: 0, leaf1: 0, leaf2: 0, push: 0, exit: 0,
   };
 }
@@ -35,10 +34,8 @@ type Key = keyof State;
 /** Per-frame critically-damped follow rate (1/s) applied on top of the scroll scrub. */
 const FOLLOW = 5;
 
-const S_POS = new THREE.Vector3(0, 0, 11.2); // the diplomatic stage, hovering above Pakistan
-const SUN_OPEN = new THREE.Vector3(-0.9, 0.26, 0.28).normalize(); // half-lit planet for the opening
-const SUN_PAK = new THREE.Vector3(-0.82, 0.3, 0.48).normalize(); // raking light over Pakistan's relief
-const SUN = SUN_PAK.clone(); // shared by every shader uniform; updated each frame
+const S_POS = new THREE.Vector3(0, 0, 11.2); // centre of the stage
+const SUN = new THREE.Vector3(-0.82, 0.3, 0.48).normalize();
 
 export interface EngineCallbacks {
   onLoadProgress?: (p: number) => void;
@@ -58,7 +55,6 @@ export class Engine {
   private camera = new THREE.PerspectiveCamera(30, 1, 0.02, 2000);
   private loader: AssetLoader;
   private space: Space;
-  private earth?: Earth;
   private stage = new THREE.Group();
   private gavel?: GavelSet;
   private ring?: FlagRing;
@@ -152,7 +148,7 @@ export class Engine {
     const S = S_POS;
     const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const portrait = this.width / this.height < 0.9;
-    // Opening: the planet already fills the lower half of the frame, its limb across the middle
+    // The gavel starts at key 4. Earlier control points preserve the incoming curve tangent.
     this.posCurve = new THREE.CatmullRomCurve3([
       P(0, -2, portrait ? 30 : 26),
       P(-3.2, 1.2, portrait ? 34 : 29.5),
@@ -182,46 +178,32 @@ export class Engine {
 
   // ------------------------------------------------------------------ loading
   async load() {
-    const L = this.loader, q = this.q;
-    try {
-      const [day, night, clouds, br, detail, height, sky] = await Promise.all([
-        L.texture(`earth/day-${q.tex}.webp`, { srgb: true, aniso: 16 }),
-        L.texture(`earth/night-${q.tex}.webp`, { srgb: true }),
-        L.texture("earth/clouds-2k.jpg"),
-        L.texture(`earth/bump-rough-2k.jpg`),
-        L.texture(`earth/pak-detail-${q.detail}.webp`, { srgb: true, aniso: 16 }),
-        L.texture(`earth/pak-height.jpg`),
-        L.texture("env/milkyway-2k.webp", { srgb: true }),
-      ]);
-      if (this.disposed) return;
-      this.earth = new Earth({ day, night, clouds, br, detail, height }, SUN, q);
-      for (const o of this.earth.objects) this.scene.add(o);
-      this.space.setSky(sky);
-      // upload textures before the first visible frame to avoid a hitch
-      this.renderer.compile(this.scene, this.camera);
-      this.cb.onReady?.();
-      if (this.reduced) this.renderOnce();
-      else void this.loadSecondary();
-    } catch (e) {
-      this.cb.onError?.(e as Error);
-    }
-  }
-
-  /** Heavier scene assets, fetched after the Earth is on screen. */
-  private async loadSecondary() {
     const L = this.loader, r = this.q.matRes;
     try {
+      const [sky, env, wA, wN, wR] = await Promise.all([
+        L.texture("env/milkyway-2k.webp", { srgb: true }),
+        L.hdrEnv("env/studio.hdr.json", this.renderer),
+        L.texture(`materials/wood-albedo-${r}.jpg`, { srgb: true }),
+        L.texture(`materials/wood-normal-${r}.jpg`),
+        L.texture(`materials/wood-rough-${r}.jpg`),
+      ]);
+      if (this.disposed) return;
+      this.space.setSky(sky);
+      this.gavel = new GavelSet({ albedo: wA, normal: wN, rough: wR }, env);
+      this.gavel.onImpact = (now) => this.impact(now);
+      this.stage.add(this.gavel.group);
+      this.renderOnce();
+      this.cb.onReady?.();
+      if (this.reduced) return;
+
+      // Load flags and book only after the opening frame is ready.
       const fontsReady = Promise.all([
         document.fonts.load('400 100px "Libre Caslon Display"'),
         document.fonts.load('italic 400 40px "Libre Caslon Text"'),
         document.fonts.load('400 40px "Libre Caslon Text"'),
         document.fonts.load('600 30px "Instrument Sans Variable"'),
       ]).catch(() => undefined);
-      const [env, wA, wN, wR, lA, lN, lR, linen, ratios] = await Promise.all([
-        L.hdrEnv("env/studio.hdr.json", this.renderer),
-        L.texture(`materials/wood-albedo-${r}.jpg`, { srgb: true }),
-        L.texture(`materials/wood-normal-${r}.jpg`),
-        L.texture(`materials/wood-rough-${r}.jpg`),
+      const [lA, lN, lR, linen, ratios] = await Promise.all([
         L.texture(`materials/leather-albedo-${r}.jpg`, { srgb: true }),
         L.texture(`materials/leather-normal-${r}.jpg`),
         L.texture(`materials/leather-rough-${r}.jpg`),
@@ -239,9 +221,6 @@ export class Engine {
       });
       if (this.disposed) return;
 
-      this.gavel = new GavelSet({ albedo: wA, normal: wN, rough: wR }, env);
-      this.gavel.onImpact = (now) => this.impact(now);
-      this.stage.add(this.gavel.group);
       this.ring = new FlagRing(flagTex, ratios, linen, env, brushedTexture());
       this.stage.add(this.ring.group);
       this.book = new Book({ albedo: lA, normal: lN, rough: lR }, env, this.loader.maxAniso, knot);
@@ -255,7 +234,6 @@ export class Engine {
       this.scene.add(this.book.group);
       this.renderer.compile(this.scene, this.camera);
       this.cb.onSecondaryReady?.();
-      if (this.reduced) this.renderOnce();
     } catch (e) {
       this.cb.onError?.(e as Error);
     }
@@ -263,12 +241,7 @@ export class Engine {
 
   // ------------------------------------------------------------------ scroll choreography
   bindScroll(section: HTMLElement) {
-    if (this.reduced) {
-      // a single composed still: Pakistan in view, no motion
-      Object.assign(this.state, { fade: 1, cam: 3, align: 1, reticle: 0.8, cloudAmt: 0.45, regionClear: 0.7 });
-      this.renderOnce();
-      return;
-    }
+    if (this.reduced) return;
     const s = this.state;
     const I = T.impact;
     const tl = gsap.timeline({
@@ -279,33 +252,23 @@ export class Engine {
       },
     });
     tl.set(s, {}, 0)
-      // Scene 01 — the planet is already there: one continuous spin, turn and dive to Pakistan
-      .to(s, { cam: 3, duration: 20, ease: "power1.inOut" }, 0)
-      .to(s, { spin: 0.9, duration: 18, ease: "power1.inOut" }, 0)
-      .to(s, { align: 1, duration: 16, ease: "power2.inOut" }, 3)
-      .to(s, { cloudAmt: 0.4, regionClear: 0.88, duration: 9, ease: "sine.inOut" }, 10)
-      .to(s, { reticle: 1, duration: 3, ease: "power1.out" }, 18)
-      .to(s, { reticle: 0, duration: 3, ease: "power1.in" }, 27)
-      // Scene 02 — the gavel: block rises, gavel settles, a held breath, then the strike
-      .to(s, { cam: 4, upMix: 1, duration: 7, ease: "sine.inOut" }, 23)
-      .to(s, { blockIn: 1, duration: 5, ease: "power3.out" }, 24)
-      .to(s, { gavelIn: 1, duration: 4.5, ease: "power2.out" }, 26)
-      .to(s, { windup: 1, duration: 2.2, ease: "sine.inOut" }, 31)
+      // The gavel is already in position when the visitor starts scrolling.
+      .to(s, { windup: 1, duration: 2.2, ease: "sine.inOut" }, 1)
       .to(s, { swing: 1, duration: 0.4 }, I - 0.4) // trigger only — the strike plays in real time
       .to(s, { gavelOut: 1, duration: 5.5, ease: "power2.inOut" }, I + 1.4)
-      // Scene 03 — the flags unfold out of the strike in one continuous dolly
+      // After impact, the flags unfold out of the strike in one continuous dolly
       .to(s, { cam: 5, duration: 11, ease: "sine.inOut" }, I + 0.3)
       .to(s, { ringIn: 1, duration: 11, ease: "sine.inOut" }, I + 0.6)
       .to(s, { ringSpin: 1.2, duration: 26, ease: "sine.inOut" }, I + 0.6)
       // Scene 04 — the book rises, turns to the reader and opens
-      .to(s, { cam: 6, duration: 8, ease: "sine.inOut" }, 46)
-      .to(s, { bookIn: 1, duration: 10, ease: "power2.inOut" }, 46)
-      .to(s, { ringOut: 1, duration: 8, ease: "power2.in" }, 48)
-      .to(s, { earthDim: 0.3, duration: 9, ease: "sine.inOut" }, 49)
-      .to(s, { bookTurn: 1, duration: 8, ease: "power2.inOut" }, 50)
-      .to(s, { cover: 1, duration: 7, ease: "none" }, 57.5)
-      .to(s, { leaf1: 1, duration: 5, ease: "none" }, 61)
-      .to(s, { leaf2: 1, duration: 5, ease: "none" }, 63)
+      .to(s, { cam: 6, duration: 8, ease: "sine.inOut" }, 16)
+      .to(s, { bookIn: 1, duration: 10, ease: "power2.inOut" }, 16)
+      .to(s, { ringOut: 1, duration: 8, ease: "power2.in" }, 18)
+      .to(s, { ringDim: 0.3, duration: 9, ease: "sine.inOut" }, 19)
+      .to(s, { bookTurn: 1, duration: 8, ease: "power2.inOut" }, 20)
+      .to(s, { cover: 1, duration: 7, ease: "none" }, 27.5)
+      .to(s, { leaf1: 1, duration: 5, ease: "none" }, 31)
+      .to(s, { leaf2: 1, duration: 5, ease: "none" }, 33)
       // Scene 05 — the book becomes the website
       .to(s, { push: 1, duration: T.exit - T.push + 2, ease: "power2.inOut" }, T.push)
       .to(s, { exit: 1, duration: T.end - T.exit, ease: "power1.in" }, T.exit)
@@ -327,7 +290,7 @@ export class Engine {
 
   // ------------------------------------------------------------------ frame
   start() {
-    if (!this.earth || this.running || this.disposed) return;
+    if (!this.gavel || this.running || this.disposed) return;
     this.running = true;
     if (this.reduced) { this.renderOnce(); return; }
     this.renderer.setAnimationLoop(() => this.frame());
@@ -390,13 +353,7 @@ export class Engine {
       if (k > 1) this.flashT = -1;
     }
 
-    SUN.copy(SUN_OPEN).lerp(SUN_PAK, THREE.MathUtils.smoothstep(s.align, 0, 0.85)).normalize();
     this.space.update(t, s.fade, cam.position);
-    this.earth?.update(this.reduced ? 0 : t, {
-      align: s.align, spin: s.spin, reticle: s.reticle, dim: s.earthDim, cloudAmt: s.cloudAmt, regionClear: s.regionClear,
-      pulse: 99,
-    });
-
     // lights follow the active subject
     const subject = s.bookIn > 0.5 && this.book ? this.book.group.position : S_POS;
     const bf = this.bookFrame;
@@ -412,7 +369,7 @@ export class Engine {
 
     this.gavel?.update(t, { blockIn: s.blockIn, gavelIn: s.gavelIn, windup: s.windup, trigger: this.state.swing, gavelOut: s.gavelOut });
     if (this.gavel) this.gavel.block.visible = s.blockIn > 0.001 && s.bookTurn < 0.99;
-    this.ring?.update(t, { ringIn: s.ringIn, ringSpin: s.ringSpin, dim: s.earthDim });
+    this.ring?.update(t, { ringIn: s.ringIn, ringSpin: s.ringSpin, dim: s.ringDim });
     if (this.ring) {
       this.ring.group.position.z -= 5 * s.ringOut * s.ringOut;
       this.ring.group.visible = s.ringIn > 0.001 && s.ringOut < 0.999;
