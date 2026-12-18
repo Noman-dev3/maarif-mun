@@ -1,4 +1,5 @@
 "use client";
+import AttendanceDownload from "@/components/admin/AttendanceDownload";
 import { useEffect, useState } from "react";
 import { callFn } from "@/lib/supabase";
 import { go } from "../nav";
@@ -28,6 +29,7 @@ export default function CheckIn({code}:{code?:string}) {
   }
   return <>
     <PageHead title="Pass check-in" sub="Scan the QR with your phone camera or paste the scanned link. Check the original ID before admitting the holder."/>
+    <AttendanceDownload/>
     <Card className="max-w-xl space-y-4 p-6">
       {error && <p role="alert" className="font-semibold text-red-800">{error}</p>}
       {code&&!error&&!result&&<p role="status">Checking pass…</p>}

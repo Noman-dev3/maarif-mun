@@ -1,4 +1,5 @@
 "use client";
+import AttendanceDownload from "@/components/admin/AttendanceDownload";
 
 import { download } from "@/lib/committee-report";
 import { institutionName, reportedCampus } from "@/lib/institution";
@@ -127,6 +128,7 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
     <>
       <PageHead title={teams?"Institutional Delegations":"Delegates & observers"} sub={`${rows.length} registrations · ${rows.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
         actions={<div className="flex flex-wrap gap-2"><Btn variant="line" disabled={exporting} onClick={exportAll}>{exporting?"Preparing…":"Export all by committee (CSV)"}</Btn><Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn></div>} />
+      <AttendanceDownload/>
       <Card className="overflow-hidden">
         <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
           <div className="relative"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><Input placeholder="Search name, institution, WhatsApp, email, reference…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" aria-label="Search delegates" /></div>
