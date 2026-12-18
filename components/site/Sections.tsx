@@ -102,7 +102,7 @@ export function About() {
         <SectionHead title={texts.experiencesTitle} />
         <div className="mt-10 flex flex-wrap justify-center gap-5">
           {experiences.map((e) => (
-            <div key={e.title} className="w-full rounded-2xl bg-mist p-5 sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-2.5rem)/3)] min-[1100px]:w-[calc((100%-5rem)/5)]">
+            <div key={e.title} className="w-full rounded-2xl bg-mist p-5 sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-2.5rem)/3)] min-[68.75rem]:w-[calc((100%-5rem)/5)]">
               <p className="text-sm font-medium text-teal">{e.when}</p>
               <p className="mt-3 text-lg font-semibold tracking-tight">{e.title}</p>
               <p className="mt-2 text-[15px] leading-relaxed text-slate">{e.text}</p>
