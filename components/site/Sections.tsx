@@ -50,6 +50,9 @@ export function Overview() {
                     <dd className="mt-4 border-t border-line pt-3 text-sm">
                       <strong>{count} paid delegates</strong> ({groups})
                     </dd>
+                    {tier !== "Tier 3" && (
+                      <dd className="mt-2 text-sm font-semibold text-teal">{tier === "Tier 2" ? "1 observer pass" : "2 observer passes"}</dd>
+                    )}
                     <dd className="mt-2 text-sm">Certificate of Appreciation</dd>
                     {tier === "Tier 1" && <dd className="mt-1 text-sm text-teal">Plus a shout-out on the Maarif MUN Instagram page and stories</dd>}
                   </div>
