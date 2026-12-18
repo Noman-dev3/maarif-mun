@@ -27,6 +27,30 @@ export function Overview() {
             {sections.register && <a href="#register" className="btn btn-teal">{texts.overviewCta}</a>}
             {sections.committees && <a href="#committees" className="btn btn-line">{texts.overviewCta2}</a>}
           </div>
+          <details className="group mt-4 rounded-2xl bg-navy text-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal">
+              Become an Ambassador
+              <span aria-hidden="true" className="text-2xl leading-none text-gold group-open:rotate-45">+</span>
+            </summary>
+            <div className="px-5 pb-6">
+              <p>Represent Maarif MUN at your school, college or university. Introduce students to the committees and help them register.</p>
+              <h2 className="mt-5 font-semibold text-gold">Ambassador Programme · Proposed tiers</h2>
+              <p className="mt-2 text-sm">These suggestions are awaiting Secretariat approval.</p>
+              <dl className="mt-3 divide-y divide-white/20">
+                {[
+                  ["Bronze", "3–4", "Certificate of appreciation"],
+                  ["Silver", "5–6", "Certificate and a letter recognising your outreach"],
+                  ["Gold", "7 or more", "Certificate, recognition letter and acknowledgement at the awards ceremony"],
+                ].map(([tier, count, benefit]) => (
+                  <div key={tier} className="py-3">
+                    <dt className="font-semibold">{tier} · {count} confirmed registrations</dt>
+                    <dd className="mt-1 text-sm text-white/90">{benefit}</dd>
+                  </div>
+                ))}
+              </dl>
+              {sections.contact && <a className="mt-3 inline-block font-semibold text-gold underline underline-offset-4" href="#contact">Ask the Secretariat about joining</a>}
+            </div>
+          </details>
         </div>
         <div className="rounded-2xl bg-navy p-6 text-white md:p-8">
           <div className="flex items-center justify-between gap-4">
