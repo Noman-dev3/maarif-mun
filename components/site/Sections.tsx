@@ -157,6 +157,10 @@ export function Footer() {
             </div>
           </div>
           <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-white/70">{texts.footerNote}</p>
+          <p className="mt-5">
+            <span className="block font-semibold">Arham ul Hassan</span>
+            <span className="mt-1 block text-sm text-white/70">Head Boy | Overall Event In-Charge</span>
+          </p>
         </div>
         <div>
           <p className="text-sm text-white/50">{footer.linksTitle}</p>
