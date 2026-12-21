@@ -88,6 +88,25 @@ export function Overview() {
 }
 
 /* ───────────────────────── About: host, academic standard, eligibility, experiences */
+export function AboutUs() {
+  const { content: { highlights, sections } } = useSite();
+  if (!sections.about) return null;
+  return (
+    <section id="about-us" aria-labelledby="about-us-title" className="scroll-mt-20 bg-white pt-14 md:pt-20">
+      <div className="wrap grid gap-5 md:grid-cols-[1fr_2fr] md:gap-12">
+        <div>
+          <div aria-hidden="true" className="mb-4 h-1 w-12 rounded-full bg-teal" />
+          <SectionHead id="about-us-title" title={highlights.aboutTitle} />
+        </div>
+        <div className="max-w-3xl space-y-4 text-base leading-relaxed text-slate md:text-lg">
+          <p>{highlights.aboutIntro}</p>
+          <p>{highlights.aboutExperience}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function About() {
   const { content: { highlights, texts, experiences, sections, resources } } = useSite();
   const gallery = resources.galleryImages.filter(Boolean);
