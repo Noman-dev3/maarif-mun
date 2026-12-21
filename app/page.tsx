@@ -2,7 +2,7 @@ export const metadata = { alternates: { canonical: "https://maarifmun.org/" } };
 import CinematicIntro from "@/components/intro/CinematicIntro";
 import { Fees, Resources } from "@/components/site/Resources";
 import Header from "@/components/site/Header";
-import { About, Faq, Footer, Overview } from "@/components/site/Sections";
+import { AboutUs, About, Faq, Footer, Overview } from "@/components/site/Sections";
 import Committees from "@/components/site/Committees";
 import Schedule from "@/components/site/Schedule";
 import Registration from "@/components/site/Registration";
@@ -19,6 +19,7 @@ export default function Home() {
       <main id="top">
         <CinematicIntro />
         <Overview />
+        <AboutUs />
         <Fees />
         <Committees />
         <About />

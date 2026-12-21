@@ -43,7 +43,7 @@ export const defaultContent = { ...seed,
   sections: {...seed.sections, intro:true, header:true, resources:true, tracking:true, footer:true, floatingWhatsApp:true},
   navigation: {home:"Home", committees:"Committees", schedule:"Schedule", resources:"Resources", contact:"Contact", register:"Register", registerNow:"Register now", menu:"Menu", close:"Close"},
   introControls:{enter:"Enter",skip:"Skip intro"},
-  highlights:{datesLabel:"Dates",duration:"three full days",venueLabel:"Venue",city:"Peshawar",committeeLabel:"Committees", eligibilityLabel:"Eligibility", eligibilityNote:"All committees", opening:"Opening gavel",galleryTitle:"From our last conference"},
+  highlights:{aboutTitle:"About Us",aboutIntro:"Maarif MUN is a student-led Model United Nations conference in Peshawar. The International Qualifications Section at Pak-Turk Maarif International Schools & Colleges, Hayatabad Campus, brings together students from schools, colleges and universities for three days of debate and negotiation.",aboutExperience:"What happens when a country needs more water for its data centres while families struggle to find clean drinking water? At Maarif MUN, delegates take on questions like this from the perspective of a country or an assigned role. They listen to competing views, build alliances and write proposals together.",datesLabel:"Dates",duration:"three full days",venueLabel:"Venue",city:"Peshawar",committeeLabel:"Committees", eligibilityLabel:"Eligibility", eligibilityNote:"All committees", opening:"Opening gavel",galleryTitle:"From our last conference"},
   fees:{school:"Maarif delegate",private:"Private delegate",schoolObserver:"Maarif observer",otherObserver:"Other observer", early:"Early bird"},
   programme:{full:"Full programme",all:"All days", profile:"Ideal delegate", openOnly:"Show open seats only", seatNote:"Select an open seat to start registration. Seats are held temporarily after registration and confirmed after payment verification."},
   documents:{title:"Delegate resources",policies:"Conference policies",handbook:"Delegate handbook & judging criteria",empty:"Study guides will appear here when published.",track:"Track my registration",help:"Open the private payment link in your registration email or paste it here. Your reference alone cannot open your record.",view:"View status"},
@@ -57,7 +57,8 @@ export type SiteContent = typeof defaultContent;
 
 export function navigationLinks({navigation:n, sections:s, footer:f}:SiteContent,footer=false) {
   return [
-    {href:"#about", label:footer?f.home:n.home, show:true},
+    {href:"#about", label:n.home, show:!footer},
+    {href:"#about-us", label:footer && f.home && f.home!=="About" ? f.home : "About Us", show:s.about},
     {href:"#committees",label:n.committees,show:s.committees},
     {href:"#schedule",label:n.schedule,show:s.schedule},
     {href:"#resources",label:n.resources,show:s.resources},
