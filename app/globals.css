@@ -149,3 +149,46 @@ html[data-theme] .btn-teal:hover { background-color: #006358; }
   header.fixed .wrap { padding-inline: 12px; gap: 7px; }
   header.fixed img { width: 30px; height: 30px; }
 }
+
+/* Conference introduction */
+.mun-about { padding-top:clamp(2rem,5vw,4.5rem); }
+.mun-feature {
+  display:grid; grid-template-columns:1.6fr 1fr; align-items:center;
+  background:radial-gradient(ellipse at 92% 75%,#0c625f,transparent 54%),linear-gradient(115deg,#0a1d40,#0d3449);
+  color:white; border-radius:24px; overflow:hidden; padding:0 3% 0 5%;
+  border:1px solid #6eaca838;
+}
+.mun-feature>div { padding:42px 0; }
+.mun-feature h2 { display:flex; gap:.8rem; align-items:center; font:600 .8rem var(--font-sans); text-transform:uppercase; letter-spacing:.16em; color:#8ce3d7; }
+.mun-feature h2::before { content:""; width:32px; height:2px; background:currentColor; }
+.mun-headline { margin:18px 0; font:400 clamp(2.7rem,5.2vw,4.4rem)/1.02 var(--font-display); letter-spacing:-.026em; }
+.mun-headline em { display:block; color:#ffda8e; font-style:normal; }
+.mun-intro { max-width:36rem; color:#e0ebf1; font-size:1.06rem; line-height:1.65; }
+.mun-assembly { width:100%; align-self:end; }
+.mun-about h3 { font-size:clamp(1.45rem,2.4vw,2rem); font-weight:600; letter-spacing:-.035em; line-height:1.17; text-wrap:balance; }
+.mun-feature+h3 { margin:42px 0 24px; }
+.mun-benefits { display:grid; grid-template-columns:repeat(3,1fr); margin-bottom:36px; }
+.mun-benefits li { padding-inline:clamp(16px,3vw,40px); }
+.mun-benefits li:first-child { padding-left:0; }
+.mun-benefits li:last-child { padding-right:0; }
+.mun-benefits li+li { border-left:1px solid var(--color-line); }
+.mun-benefits svg,.mun-iq a { color:var(--color-teal-d); }
+[data-theme="dark"] .mun-about :is(.mun-benefits svg,.mun-iq a) { color:#78dece; }
+.mun-benefits h4 { margin:14px 0 6px; font-weight:600; font-size:1.22rem; letter-spacing:-.02em; }
+.mun-benefits p,.mun-iq p { color:var(--color-slate); line-height:1.65; }
+.mun-iq { display:grid; grid-template-columns:2fr 3fr; gap:32px; background:var(--color-teal-l); border-radius:20px; padding:clamp(22px,4vw,42px); }
+.mun-iq a { display:inline-block; margin-top:16px; font-weight:600; }
+.mun-iq a:hover { text-decoration:underline; }
+@media(max-width:760px) {
+  .mun-feature,.mun-iq,.mun-benefits {grid-template-columns:1fr;}
+  .mun-feature {padding:0 24px;}
+  .mun-feature>div {padding:28px 0 0;}
+  .mun-assembly {width:min(86%,285px);margin:auto;}
+  .mun-feature+h3 {margin:32px 0 4px;}
+  .mun-benefits {margin-bottom:10px;}
+  .mun-benefits li {padding:20px 0 20px 42px!important;position:relative;}
+  .mun-benefits svg {position:absolute;left:0;top:20px;}
+  .mun-benefits h4 {margin-top:0;}
+  .mun-benefits li+li {border-left:0;border-top:1px solid var(--color-line);}
+  .mun-iq {gap:14px;}
+}

@@ -88,19 +88,61 @@ export function Overview() {
 }
 
 /* ───────────────────────── About: host, academic standard, eligibility, experiences */
+function AssemblyGraphic() {
+  return (
+    <svg className="mun-assembly" viewBox="0 0 400 300" aria-hidden="true" fill="none">
+      <circle cx="200" cy="145" r="131" stroke="#69d7c3" strokeDasharray="1 7" strokeWidth="2"/>
+      <g stroke="#85dfcb" strokeWidth="1.2" opacity=".72" transform="rotate(-16 200 145)">
+        <circle cx="200" cy="145" r="111" fill="#0b4956"/>
+        {[38,76].map(rx=><ellipse key={rx} cx="200" cy="145" rx={rx} ry="111"/>)}
+        <path d="M200 34v222M89 145h222M98 101q102 29 204 0M98 189q102-29 204 0M126 62q74 25 148 0M126 228q74-25 148 0"/>
+      </g>
+      <path d="M61 176C-20 270 417 128 340 77" stroke="#f5cb79" strokeWidth="1.8"/>
+      <g fill="#f5cb79"><circle cx="93" cy="211" r="4"/><circle cx="323" cy="133" r="4"/><path d="m295 35 3 10 10 3-10 3-3 10-3-10-10-3 10-3Z"/></g>
+      <g stroke="#f6d48a" strokeWidth="2.5" strokeLinecap="round">
+        <path d="M174 198v-21l-20-29M226 198v-21l20-29"/>
+        <path d="m150 143 8 11m92-11-8 11" strokeWidth="7"/>
+        <path d="M131 204h138l-12 98H143Z" fill="#09253e"/>
+        <path d="M120 192h160v16H120Z" fill="#106b69"/>
+      </g>
+      <g transform="translate(200 253)" stroke="#f6d48a" strokeWidth="1.6">
+        <circle r="15"/><ellipse rx="7" ry="15"/><path d="M-15 0h30M-13-8h26M-13 8h26"/>
+        {[-1,1].map(side=><g key={side} transform={`scale(${side} 1)`}><path d="M-2 26Q29 19 22-15"/>{[0,1,2,3,4].map(i=><path key={i} transform={`rotate(${i*18-22})`} d="M23 0q-4-6 2-10q3 6-2 10" fill="#f6d48a"/>)}</g>)}
+      </g>
+    </svg>
+  );
+}
+
 export function AboutUs() {
   const { content: { highlights, sections } } = useSite();
   if (!sections.about) return null;
+  const benefits = [
+    ["Public speaking", "Deliver an opening speech, answer questions and learn to speak up even when the room disagrees.", "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M8 22h8"],
+    ["Research & judgement", "Compare sources, challenge assumptions and choose the evidence that best supports your position.", "M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M7 11l2 2 4-5"],
+    ["Negotiation", "Find common ground with another delegation and draft a proposal you can both defend.", "M3 3h13v10H9l-4 4v-4H3z M19 8h2v10h-2v3l-4-3h-5 M7 8h5"]
+  ];
   return (
-    <section id="about-us" aria-labelledby="about-us-title" className="scroll-mt-20 bg-white pt-14 md:pt-20">
-      <div className="wrap grid gap-5 md:grid-cols-[1fr_2fr] md:gap-12">
-        <div>
-          <div aria-hidden="true" className="mb-4 h-1 w-12 rounded-full bg-teal" />
-          <SectionHead id="about-us-title" title={highlights.aboutTitle} />
+    <section id="about-us" aria-labelledby="about-us-title" className="bg-white mun-about">
+      <div className="wrap">
+        <div className="mun-feature">
+          <div>
+            <h2 id="about-us-title">{highlights.aboutTitle}</h2>
+            <p className="mun-headline">Find your voice at <em>Maarif MUN.</em></p>
+            <p className="mun-intro">{highlights.aboutIntro}</p>
+          </div>
+          <AssemblyGraphic />
         </div>
-        <div className="max-w-3xl space-y-4 text-base leading-relaxed text-slate md:text-lg">
-          <p>{highlights.aboutIntro}</p>
-          <p>{highlights.aboutExperience}</p>
+        <h3>What you gain as a delegate</h3>
+        <ul className="mun-benefits">
+          {benefits.map(([title,copy,path])=><li key={title}>
+            <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={path}/></svg>
+            <h4>{title}</h4><p>{copy}</p>
+          </li>)}
+        </ul>
+        <div className="mun-iq">
+          <h3>What the International Qualifications Section brings to MUN</h3>
+          <div><p>{highlights.aboutExperience}</p>
+          {sections.committees && <a href="#committees">Explore the committees <span aria-hidden="true">→</span></a>}</div>
         </div>
       </div>
     </section>
