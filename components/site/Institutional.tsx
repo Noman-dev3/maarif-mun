@@ -2,7 +2,7 @@
 import { campusName } from "@/lib/institution";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Committee } from "@/lib/content";
+import { type Committee, seatDisplayName, compareSeatNames } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { callFn } from "@/lib/supabase";
 import {
@@ -26,7 +26,7 @@ export function choices(committees: Committee[], room: string) {
     committees
       .find((c) => c.id === id)
       ?.seats.filter((s) => s.delegationOnly && (!s.status || s.status === "available"))
-      .map((s) => s.name) ?? [];
+      .map((s) => s.name).sort((a, b) => compareSeatNames(id, a, b)) ?? [];
   return sharedRooms.includes(room)
     ? free("UNSC").filter((country) =>
         sharedRooms.every((id) => free(id).includes(country)),
@@ -78,9 +78,10 @@ export function Roster({
                   {options.length ? "Choose…" : "No availability"}
                 </option>
                 {options.map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>{seatDisplayName(room, x)}</option>
                 ))}
               </select>
+              {room === "PNA" && seat && <span className="mt-1.5 block whitespace-normal break-words text-sm">{seatDisplayName(room, seat)}</span>}
             </label>
           );
         })}
