@@ -7,7 +7,7 @@ import { eligibleAge, discountedFee, policySnapshot } from "@/supabase/functions
 import { emailError, mailDomainError, nameError, phoneError, studentNumberError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { committeeLabel, individualSeat } from "@/lib/content";
+import { committeeLabel, individualSeat, seatDisplayName, compareSeatNames } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { callFn } from "@/lib/supabase";
 import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
@@ -51,7 +51,7 @@ export default function Registration() {
   const router = useRouter();
 
   const committee = committees.find((c) => c.id === f.committee);
-  const openSeats = useMemo(() => committee?.seats.filter(individualSeat) ?? [], [committee]);
+  const openSeats = useMemo(() => committee?.seats.filter(individualSeat).sort((a, b) => compareSeatNames(committee?.id ?? "", a.name, b.name)) ?? [], [committee]);
   const held = committee?.seats.filter((s) => s.status === "pending").length ?? 0;
 
   const update = (patch: Partial<Form>) => {
@@ -238,11 +238,12 @@ export default function Registration() {
                     </select>
                     {err("committee")}</label>
                   {allocationPolicy && <p className="text-sm text-slate sm:col-span-2">{allocationPolicy}</p>}
-                  <label className="sm:col-span-2"><span className="text-sm font-medium">Country or portfolio</span>
+                  <label className="min-w-0 sm:col-span-2"><span className="text-sm font-medium">Country or portfolio</span>
                     <select {...a11y("seat")} className="field mt-1.5" disabled={!committee || !seatReady} value={openSeats.some(s=>s.name===f.seat)?f.seat:""} onChange={(e) => update({ seat: e.target.value })}>
                       <option value="">{committee ? "Select an open seat" : "Select a committee first"}</option>
-                      {seatReady && openSeats.map((s) => <option key={s.name} value={s.name}>{s.name}{s.state ? ` — ${s.state}` : ""}</option>)}
+                      {seatReady && openSeats.map((s) => <option key={s.name} value={s.name}>{seatDisplayName(committee?.id ?? "", s.name)}{committee?.id !== "PNA" && s.state ? ` — ${s.state}` : ""}</option>)}
                     </select>
+                    {committee?.id === "PNA" && f.seat && <span className="mt-1.5 block whitespace-normal break-words text-sm font-medium">{seatDisplayName("PNA", f.seat)}</span>}
                     {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Only seats open to individual delegates are listed.</span>)}</label>
                 </fieldset>
 
