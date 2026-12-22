@@ -328,7 +328,7 @@ export async function notifyAdmins(db: SupabaseClient, r: Reg, kind: "newRegistr
     `Registration type: ${r.reg_type}`,
     ...(r.maarif_student_number ? [`Maarif student registration number: ${r.maarif_student_number}`] : []),
     `Email: ${r.email}`, `WhatsApp: ${r.whatsapp}`,
-    ...(r.delegation ? ["Delegation: "+(r.delegation.name||r.institution),"Head: "+r.full_name,"Seven delegates · "+(r.reg_type==="School Delegate"?"Maarif":"Non-Maarif"),...r.delegation.members.map(m=>[m.committee,m.seat,m.name,"Age "+m.age,m.number].filter(Boolean).join(" · "))] : observer ? ["Observer pass (no committee seat)"] : [
+    ...(r.delegation ? ["Delegation: "+(r.delegation.name||r.institution), "Delegation Lead: "+r.full_name,"Seven delegates · "+(r.reg_type==="School Delegate"?"Maarif":"Non-Maarif"),...r.delegation.members.map(m=>[m.committee,m.seat,m.name,"Age "+m.age,m.number].filter(Boolean).join(" · "))] : observer ? ["Observer pass (no committee seat)"] : [
       `Committee: ${r.committee}`, `Country or portfolio: ${r.seat}`,
       `MUN experience: ${r.experience ? plain(r.experience) : "Not provided"}`,
     ]),

@@ -98,7 +98,7 @@ export default function AdminApp() {
 /* ───────────────────────── layout */
 const NAV = [
   { id: "overview", label: "Overview", icon: "home" },
-  { id: "teams", label:"Institutional Delegations", icon:"users" },
+  { id: "teams", label:"Delegations", icon:"users" },
   { id: "delegates", label: "Registrations", icon: "users" },
   { id: "checkin", label: "Pass check-in", icon: "shield", min:"admin" as const },
   { id: "seats", label: "Seats", icon: "grid" },

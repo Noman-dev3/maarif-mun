@@ -77,7 +77,7 @@ const all = (q) => [...document.querySelectorAll(q)];
 const change = (el, value) => fireEvent.change(el, { target: { value } });
 const submit = async () => act(async () => fireEvent.submit(all("form")[0]));
 (async () => {
-  for (const [width, school] of [
+  for (const kind of ["private", "institutional"]) for (const [width, school] of [
     [375, true],
     [1280, false],
   ]) {
@@ -89,12 +89,17 @@ const submit = async () => act(async () => fireEvent.submit(all("form")[0]));
     );
     await act(async () => {
       change(all("select")[0], school ? "School Delegate" : "Private Delegate");
-      all("input").forEach((el, i) =>
+      change(all("select")[1], kind);
+    });
+    assert.match(document.body.textContent, /Delegation Lead’s full name/);
+    assert.equal(all("input").length, kind === "private" ? 4 : 6);
+    await act(async () => {
+      all("input").filter(el=>!el.readOnly).forEach((el, i) =>
         change(
           el,
           [
+            ...(kind === "private" ? [] : school ? ["Peshawar Campus"] : ["Test Academy", "Peshawar Campus"]),
             "Falcons",
-            "Peshawar Campus",
             "Sarah Khan",
             "family.demo@gmail.com",
             "03002846712",
@@ -136,6 +141,8 @@ const submit = async () => act(async () => fireEvent.submit(all("form")[0]));
       change(all("input[autocomplete=one-time-code]")[0], "654321"),
     );
     await submit();
+    assert.equal(payload.delegation.kind, kind);
+    if (kind === "private") assert.equal(payload.institution + payload.campus, "");
     assert.equal(payload.total, school ? 28000 : 35000);
     assert.equal(payload.delegation.members.length, 7);
     assert.equal(

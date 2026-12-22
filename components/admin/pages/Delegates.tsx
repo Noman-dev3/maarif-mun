@@ -68,8 +68,8 @@ const csvCell = (v: unknown) => {
 };
 
 function exportCsv(rows: Registration[], status: (r: Registration) => string) {
-  const head = ["Delegation name","Student","Student age","Student number","Member committee","Allocation","Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes", "Institution group", "Maarif campus"];
-  const lines = rows.flatMap((r) => (r.delegation?.members??[null]).map((m,i) => [r.delegation?.name,m?.name,m?.age,m?.number,m?.committee,m?.seat,r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, i?"":r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? "", institutionName(r.institution, r.reg_type), reportedCampus(r.institution, r.reg_type)].map(csvCell).join(",")));
+  const head = ["Delegation name","Delegation type","Student","Student age","Student number","Member committee","Allocation","Reference", "Registered", "Status", "Full name", "Age", "Email", "WhatsApp", "Institution", "Policies accepted", "Type", "Committee", "Seat", "Amount", "Currency", "Paid on", "Confirmation source", "Experience", "Admin notes", "Institution group", "Maarif campus"];
+  const lines = rows.flatMap((r) => (r.delegation?.members??[null]).map((m,i) => [r.delegation?.name,r.delegation ? r.delegation.kind ?? "institutional" : "",m?.name,m?.age,m?.number,m?.committee,m?.seat,r.ref, r.created_at, STATUS[status(r)]?.label ?? status(r), r.full_name, r.age, r.email, r.whatsapp, r.institution, r.policies_accepted_at ?? "", r.reg_type, r.committee, r.seat, i?"":r.amount ?? "", r.currency ?? "", r.verified_at ?? "", r.confirmation_source ? sources[r.confirmation_source] : "", r.experience ?? "", r.admin_notes ?? "", institutionName(r.institution, r.reg_type), reportedCampus(r.institution, r.reg_type)].map(csvCell).join(",")));
   const blob = new Blob(["﻿" + [head.map(csvCell).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -126,7 +126,7 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
 
   return (
     <>
-      <PageHead title={teams?"Institutional Delegations":"Delegates & observers"} sub={`${rows.length} registrations · ${rows.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
+      <PageHead title={teams?"Delegations":"Delegates & observers"} sub={`${rows.length} registrations · ${rows.filter((r) => effectiveStatus(r) === "paid").length} confirmed`}
         actions={<div className="flex flex-wrap gap-2"><Btn variant="line" disabled={exporting} onClick={exportAll}>{exporting?"Preparing…":"Export all by committee (CSV)"}</Btn><Btn variant="line" onClick={() => exportCsv(rows, effectiveStatus)} disabled={!rows.length}><Icon name="down" className="h-4 w-4" />Export ({rows.length})</Btn></div>} />
       <AttendanceDownload/>
       <Card className="overflow-hidden">
@@ -240,8 +240,8 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
         )}
 
         {reg.delegation && <section className="space-y-3">
-          <h3 className="font-semibold">{reg.delegation.name||reg.institution} · {reg.reg_type==="School Delegate"?"Maarif":"Non-Maarif"}</h3>
-          <p>Head · {reg.full_name} · {reg.email} · {reg.whatsapp}</p>
+          <h3 className="font-semibold">{reg.delegation.name||reg.institution} · {reg.delegation.kind==="private"?"Private":"Institutional"} · {reg.reg_type==="School Delegate"?"Maarif":"Non-Maarif"}</h3>
+          <p>Delegation Lead · {reg.full_name} · {reg.email} · {reg.whatsapp}</p>
           <p>Common country · {reg.delegation.members[0].seat}</p>
           {editing&&draft?<><Roster team={draft} change={setDraft} school={reg.reg_type==="School Delegate"} committees={content.committees.map(c=>({...c,seats:c.seats.filter(s=>{const held=seatMap.get(c.id+":"+s.name);return !held||held.reg?.id===reg.id||held.status==="available"})}))}/>
           <Btn disabled={!!busy} onClick={()=>act("editTeam",{team:draft,version:editVersion},"Roster updated")}>Save all seven</Btn>

@@ -196,8 +196,9 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
     await require("./team-pg.cjs")(db, content, (r) => {
       row = r;
     });
-  for (const school of [true, false]) {
+  for (const kind of [undefined, "private", "institutional"]) for (const school of [true, false]) {
     const team = structuredClone(roster);
+    if (kind) team.kind = kind;
     if (!school) team.members.forEach((m) => (m.number = ""));
     const fee = helpers.discountedFee(
       school ? 4000 : 5000,
@@ -212,9 +213,12 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
       seat: undefined,
       regType: school ? "School Delegate" : "Private Delegate",
       delegation: team,
+      institution: kind === "private" ? "" : "Maarif School",
+      campus: kind === "institutional" ? "Hayatabad" : "",
       total: fee * 7,
     };
     for (const mutate of [
+      (x) => (x.kind = "other"),
       (x) => x.members.pop(),
       (x) => (x.members[0].seat = "Japan"),
       (x) => (x.members[2].age = 21),
@@ -233,6 +237,9 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
       false,
     );
     const result = await register(payload);
+    assert.equal(row.delegation.kind, kind);
+    if (kind === "private") assert.equal(row.institution, "Private Delegation");
+    if (kind === "institutional") assert.match(row.institution, /Hayatabad Campus$/);
     assert.equal(row.amount, fee * 7);
     assert.equal(row.delegation.members.length, 7);
     assert.equal(row.committee, "Delegation");

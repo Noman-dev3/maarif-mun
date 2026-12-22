@@ -1,5 +1,5 @@
 "use client";
-import { campusName, affiliationError, registrationInstitution } from "@/lib/institution";
+import { campusName } from "@/lib/institution";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Committee } from "@/lib/content";
@@ -12,7 +12,7 @@ import {
   nameError,
   emailError,
   phoneError,
-  schoolError,
+  teamInstitution,
   teamProblem,
 } from "@/supabase/functions/_shared/validate";
 import {
@@ -151,6 +151,7 @@ export default function Institutional({ now }: { now: number }) {
     [code, setCode] = useState("");
   const [info, setInfo] = useState({
     institution: "",
+    campus: "",
     fullName: "",
     email: "",
     whatsapp: "",
@@ -170,14 +171,17 @@ export default function Institutional({ now }: { now: number }) {
     [refund, setRefund] = useState(false);
   const school = info.regType === "School Delegate",
     base = settings.pricing.rates.Delegate?.[school ? "school" : "private"];
+  const campus = school ? campusName(info.campus) : info.campus;
+  const institution = teamInstitution(team.kind, school, info.institution, campus);
   const fee = base ? discountedFee(base, settings.pricing.earlyBird, now) : 0,
     total = Math.round(fee * 700) / 100;
   const advance = async (resend = false) => {
     setError("");
     if (!live || !settings.registrationOpen || busy) return;
     if (step === 1) {
+      if (!info.regType || !team.kind) return setError("Choose your affiliation and delegation type.");
+      if (!institution) return setError(school ? "Enter your Maarif campus." : "Check your institution and campus names.");
       const msg =
-        (school ? (!campusName(info.institution) || affiliationError(info.institution, true, schoolError) ? "Enter your campus for the delegation limit." : "") : schoolError(info.institution)) ||
         nameError(info.fullName) ||
         emailError(info.email) ||
         phoneError(info.whatsapp);
@@ -209,7 +213,7 @@ export default function Institutional({ now }: { now: number }) {
     setBusy(true);
     const result = await callFn<{ ref: string; token: string }>("register", {
       ...info,
-      institution: registrationInstitution(info.institution, school),
+      campus,
       delegation: team,
       total,
       conductAccepted: conduct,
@@ -246,7 +250,7 @@ export default function Institutional({ now }: { now: number }) {
         Step {step} of 3 ·{" "}
         {
           [
-            "Institution & delegation head",
+            "Delegation Details & Lead",
             "Allocations & delegates",
             "Review & payment",
           ][step - 1]
@@ -255,19 +259,20 @@ export default function Institutional({ now }: { now: number }) {
       {step === 1 ? (
         <>
           <p>
-            Seven delegates, one per committee. The head may be a delegate or a
-            separate student or faculty representative. Up to two delegations
-            per campus. You can reuse an email address.
+            Register seven delegates, one per committee. The Delegation Lead may be
+            one of the seven or a separate student or faculty representative.
+            Each campus may register up to two institutional delegations.
+            Private delegations have no campus quota. You can reuse an email address.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <label>
-              Institution type
+              Affiliation
               <select
                 required
                 className="field mt-1"
                 value={info.regType}
                 onChange={(e) => {
-                  setInfo({ ...info, regType: e.target.value, institution: "" });
+                  setInfo({ ...info, regType: e.target.value, institution: "", campus: "" });
                   setTeam({
                     ...team,
                     members: team.members.map((m) => ({ ...m, number: "" })),
@@ -280,6 +285,31 @@ export default function Institutional({ now }: { now: number }) {
               </select>
             </label>
             <label>
+              Delegation Type
+              <select required className="field mt-1" value={team.kind ?? ""}
+                onChange={(e) => {
+                  setTeam({ ...team, kind: (e.target.value || undefined) as Team["kind"] });
+                  setInfo({ ...info, institution: "", campus: "" });
+                }}>
+                <option value="">Choose…</option>
+                <option value="private">Private</option>
+                <option value="institutional">Institutional</option>
+              </select>
+            </label>
+            {team.kind === "institutional" && <>
+              <label>
+                Institution
+                <input required className="field mt-1" maxLength={100} readOnly={school}
+                  value={school ? "Pak-Turk Maarif" : info.institution}
+                  onChange={(e) => setInfo({ ...info, institution: e.target.value })} />
+              </label>
+              <label>
+                Campus
+                <input required className="field mt-1" maxLength={55} placeholder="e.g. Hayatabad"
+                  value={info.campus} onChange={(e) => setInfo({ ...info, campus: e.target.value })} />
+              </label>
+            </>}
+            <label>
               Delegation name (optional)
               <input
                 className="field mt-1"
@@ -288,22 +318,21 @@ export default function Institutional({ now }: { now: number }) {
                 onChange={(e) => setTeam({ ...team, name: e.target.value })}
               />
             </label>
-            {(["institution", "fullName", "email", "whatsapp"] as const).map(
+            {(["fullName", "email", "whatsapp"] as const).map(
               (key, i) => (
                 <label key={key}>
                   {
                     [
-                      school ? "Campus (required for delegations)" : "Institution and campus",
-                      "Head’s full name",
-                      "Head’s email",
-                      "Head’s WhatsApp",
+                      "Delegation Lead’s full name",
+                      "Delegation Lead’s email",
+                      "Delegation Lead’s WhatsApp",
                     ][i]
                   }
                   <input
                     required
                     className="field mt-1"
-                    type={i === 2 ? "email" : i === 3 ? "tel" : "text"}
-                    maxLength={[160, 120, 254, 32][i]}
+                    type={i === 1 ? "email" : i === 2 ? "tel" : "text"}
+                    maxLength={[120, 254, 32][i]}
                     value={info[key]}
                     onChange={(e) =>
                       setInfo({ ...info, [key]: e.target.value })
@@ -328,10 +357,9 @@ export default function Institutional({ now }: { now: number }) {
       ) : (
         <>
           <p className="break-words">
-            {registrationInstitution(info.institution, school)} · {team.name} ·{" "}
-            {school ? "Maarif" : "Non-Maarif"}
+            {[school ? "Maarif" : "Non-Maarif", team.kind === "institutional" ? "Institutional Delegation" : "", institution, team.name].filter(Boolean).join(" · ")}
             <br />
-            {info.fullName} · {info.email} · {info.whatsapp}
+            Delegation Lead · {info.fullName} · {info.email} · {info.whatsapp}
           </p>
           {team.members.map((m) => (
             <p

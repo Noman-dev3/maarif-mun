@@ -26,6 +26,7 @@ const names = new Map(aliases.flatMap(([name, variants]) =>
   [name, ...variants].map(v => [key(v), name] as const)));
 
 export function institutionName(value: string, type = "") {
+  if (value === "Private Delegation") return value;
   if (type === "School Delegate" || type === "Maarif Observer") return brand;
   const normalized = key(value);
   const exact = names.get(normalized);

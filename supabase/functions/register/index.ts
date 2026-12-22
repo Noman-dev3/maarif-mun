@@ -1,6 +1,6 @@
 import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_shared/eligibility.ts";
 // Public: prove the email address with a code, then create a registration, hold the seat, email delegate + Secretariat.
-import { type Team,teamProblem,cleanTeam,emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
+import { type Team,teamInstitution,teamProblem,cleanTeam,emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
 import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, ADMIN_DETAILS, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 type Seat = { name: string };
@@ -23,10 +23,11 @@ Deno.serve(async (req) => {
   }
   const f = {
     fullName: tidy(clean(body.fullName, 120)), email: clean(body.email, 254).toLowerCase(), whatsapp: clean(body.whatsapp, 32),
-    institution: tidy(clean(body.institution, 160)), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
+    institution: team ? teamInstitution(team.kind, body.regType === "School Delegate", clean(body.institution,160), clean(body.campus,160)) : tidy(clean(body.institution, 160)), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
     committee: clean(body.committee, 20), seat: clean(body.seat, 120), experience: clean(body.experience, 2000),
   };
   if (clean(body.botcheck, 10)) return fail("Rejected", 400);
+  if (team && !f.institution) return fail("Enter the institution and campus for this delegation.");
   const invalid = nameError(f.fullName) || emailError(f.email) || phoneError(f.whatsapp) || schoolError(f.institution);
   if (invalid) return fail(invalid);
   if (!team && !observer && !f.seat) return fail("Please select a country or portfolio.");

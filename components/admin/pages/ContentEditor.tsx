@@ -18,7 +18,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
   {id:"fees",label:"Eligibility & fee labels",keys:["fees"],note:"Set amounts and early-bird dates in Payments."},
   {id:"passes",label:"Passes & confirmation emails",keys:["passDesign"],note:"Committee colours and pass details appear on confirmed passes, PDFs and confirmation emails. Set dates and venue under Conference details. Edit email wording in Email & API."},
   {id:"registration",label:"Registration & observers",keys:["participation","registrationSteps","allocationPolicy"]},
-  {id:"institutions",label:"Institutional delegations",keys:["institutional"]},
+  {id:"institutions",label:"Delegations",keys:["institutional"]},
   {id:"payment",label:"Payment page",keys:["paymentCopy"],note:"Bank accounts, instructions and receipt settings are managed in Payments."},
   {id:"footer",label:"Footer & creator",keys:["footer"]},
   { id: "texts", label: "Page headings & text", keys: ["texts"] },
@@ -33,7 +33,7 @@ const GROUPS: { id: string; label: string; keys: (keyof SiteContent)[]; note?: s
 ];
 
 const LABELS: Record<string, string> = {
-  about:"Conference gallery",advisers:"Institutional delegation information", creatorUrl:"Creator website (HTTPS)",creator:"Creator name", conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
+  about:"Conference gallery",advisers:"Delegation information", creatorUrl:"Creator website (HTTPS)",creator:"Creator name", conduct: "Code of Conduct", refund: "Refund & Cancellation Policy", rulesPdf: "Rules of Procedure", consentPdf: "Parental Consent Form", handbookPdf: "Delegate Handbook", guidePdf: "Study guide PDF",
   email: "Public email (optional)",
   wa: "WhatsApp number (digits, with country code)", q: "Question", a: "Answer", refPrefix: "Reference ID prefix", opening: "Opening date & time (ISO, with timezone)",
   mapsUrl: "Google Maps link", guideUrl: "Study guide link", agendaNotice: "Agenda announcement", topicA: "Theme or agenda A", topicB: "Theme or agenda B", big: "Large number", custom: "Icon style (pna / cc / blank)",

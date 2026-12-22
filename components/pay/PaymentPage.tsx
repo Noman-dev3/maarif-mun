@@ -148,7 +148,7 @@ function PaymentView({ link }: { link: string | null }) {
               })}
             </ol>
 
-            {reg.team && <section className="mb-5 rounded-2xl bg-white p-6"><h2 className="font-semibold">Institutional delegation · {reg.ref}</h2><p>One collective payment for all seven delegates. A receipt requires manual verification.</p>{reg.team.map(m=><p className="mt-2 break-words text-sm" key={m.committee}>{m.committee} · {m.seat} · {m.name}</p>)}</section>}
+            {reg.team && <section className="mb-5 rounded-2xl bg-white p-6"><h2 className="font-semibold">Delegation · {reg.ref}</h2><p>One collective payment for all seven delegates. A receipt requires manual verification.</p>{reg.team.map(m=><p className="mt-2 break-words text-sm" key={m.committee}>{m.committee} · {m.seat} · {m.name}</p>)}</section>}
             {reg.status === "paid" ? (
               <Passes reference={ref} token={token} institution={reg.institution}/>
             ) : reg.status === "rejected" || reg.status === "expired" || reg.status === "cancelled" ? (

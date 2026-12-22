@@ -133,8 +133,20 @@ export function studentNumberError(value: string): string {
 export const sharedRooms = ["UNSC","UNHRC","WHO","UNW"];
 export const rooms = [...sharedRooms,"FIFA","PNA","CC"];
 export type Member = {committee:string;seat:string;name:string;age:number;number:string};
-export type Team = {name:string; members:Member[]};
+export type Team = {name:string; members:Member[]; kind?:"private"|"institutional"};
+
+// Previously submitted delegations have no kind and retain their stored campus.
+export function teamInstitution(kind:Team["kind"], school:boolean, institution:string, campus:string) {
+  if (kind === "private") return "Private Delegation";
+  if (kind === undefined) return tidy(institution);
+  const name = school ? "Pak-Turk Maarif" : tidy(institution);
+  const branch = tidy(campus).replace(/\bcampus$/i, "").trim();
+  const label = name + " - " + branch + " Campus";
+  if (schoolError(name) || schoolError(branch) || label.length > 160 || schoolError(label)) return "";
+  return label;
+}
 export function teamProblem(team:Team,school:boolean){
+ if(team?.kind !== undefined && team.kind !== "private" && team.kind !== "institutional") return "Choose Private or Institutional.";
  if(!team || typeof team.name!=="string" || team.name.length>100 || /[\r\n]/.test(team.name) || !Array.isArray(team.members)||team.members.length!==7)return "Enter a delegation of seven students.";
  const names=new Set(),numbers=new Set();
  for(const [i,m] of team.members.entries()){
@@ -149,5 +161,5 @@ export function teamProblem(team:Team,school:boolean){
  return "";
 }
 export function cleanTeam(team:Team):Team {
- return {name:tidy(team.name),members:team.members.map(({name,age,committee,seat,number})=>({name:tidy(name),age,committee,seat,number:number.trim()}))};
+ return {...(team.kind ? {kind:team.kind} : {}),name:tidy(team.name),members:team.members.map(({name,age,committee,seat,number})=>({name:tidy(name),age,committee,seat,number:number.trim()}))};
 }
