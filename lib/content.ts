@@ -12,7 +12,7 @@ export const statusNote: Record<SeatStatus, string> = {
 };
 
 
-export type Seat = { name: string; flag: string; custom?: "pna" | "cc" | "hcc"; state?: string; status?: SeatStatus };
+export type Seat = { delegationOnly?: boolean; name: string; flag: string; custom?: "pna" | "cc" | "hcc"; state?: string; status?: SeatStatus };
 export type Committee = {
   id: string; title: string; delegation: string; language: string;
   guide: string; guideUrl?: string; guidePdf?: string; blurb: string; overview: string; topicA: string; topicB: string; profile: string; seats: Seat[];
@@ -20,10 +20,12 @@ export type Committee = {
 
 
 export const committeeLabel = (c: Committee) => `${c.id} – ${c.title}`;
+export const individualSeat = (s: Seat) => !s.delegationOnly && (s.status ?? "available") === "available";
 export const seatStats = (c: Committee) => ({
   // seats without a live status are open
   total: c.seats.length,
-  available: c.seats.filter((s) => (s.status ?? "available") === "available").length,
+  available: c.seats.filter(individualSeat).length,
+  delegationOnly: c.seats.filter(s => s.delegationOnly && (s.status ?? "available") === "available").length,
   pending: c.seats.filter((s) => s.status === "pending").length,
   taken: c.seats.filter((s) => s.status === "taken").length,
 });

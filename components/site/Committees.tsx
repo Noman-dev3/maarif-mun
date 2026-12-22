@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { seatStats, statusLabel, statusNote, type Committee, type Seat } from "@/lib/content";
+import { individualSeat, seatStats, statusLabel, statusNote, type Committee, type Seat } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { Flag, SectionHead } from "./ui";
 
@@ -40,7 +40,7 @@ function Matrix({ c }: { c: Committee }) {
   const {content:{programme,sections},settings,seatReady,refreshSeats}=useSite();
   const [openOnly, setOpenOnly] = useState(false);
   if (!seatReady) return <button type="button" className="btn btn-line mt-5" onClick={refreshSeats}>Check seat availability</button>;
-  const seats = openOnly ? c.seats.filter((s) => (s.status ?? "available") === "available") : c.seats;
+  const seats = openOnly ? c.seats.filter(individualSeat) : c.seats;
   const st = seatStats(c);
 
   return (
@@ -48,6 +48,7 @@ function Matrix({ c }: { c: Committee }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate">
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-teal" />{st.available} open</span>
+          {st.delegationOnly > 0 && <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-indigo-400" />{st.delegationOnly} delegations only</span>}
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-gold" />{st.pending} on hold</span>
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-mute/50" />{st.taken} taken</span>
         </div>
@@ -59,14 +60,15 @@ function Matrix({ c }: { c: Committee }) {
       <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${c.id} country matrix`}>
         {seats.map((s) => {
           const st = s.status ?? "available";
-          const open = st === "available";
+          const open = individualSeat(s);
+          const reserved = st === "available" && s.delegationOnly;
           return (
             <li key={s.name}>
               <button
                 type="button"
                 disabled={!open || !sections.register || !settings.registrationOpen}
                 onClick={() => selectSeat(c.id, s.name)}
-                title={open ? `Request ${s.name} in ${c.id}` : statusNote[st]}
+                title={open ? `Request ${s.name} in ${c.id}` : reserved ? "Reserved for delegations" : statusNote[st]}
                 className={`group flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${open ? "border-line bg-white hover:border-teal hover:bg-teal-l/40" : "cursor-not-allowed border-line bg-mist"}`}
               >
                 <SeatIcon seat={s} />
@@ -75,8 +77,8 @@ function Matrix({ c }: { c: Committee }) {
                   {s.state && <span className="block truncate text-xs text-mute">{s.state}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate">
-                  <span className={`h-1.5 w-1.5 rounded-full ${dot[st]}`} />
-                  {open ? <span className="text-teal group-hover:underline">Request</span> : statusLabel[st]}
+                  <span className={`h-1.5 w-1.5 rounded-full ${reserved ? "bg-indigo-400" : dot[st]}`} />
+                  {open ? <span className="text-teal group-hover:underline">Request</span> : reserved ? "Delegations only" : statusLabel[st]}
                 </span>
               </button>
             </li>

@@ -3,7 +3,7 @@ import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_s
 import { type Team,teamInstitution,teamProblem,cleanTeam,emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
 import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, ADMIN_DETAILS, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
-type Seat = { name: string };
+type Seat = { name: string; delegationOnly?: boolean };
 type Committee = { id: string; title: string; seats: Seat[] };
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -79,7 +79,9 @@ Deno.serve(async (req) => {
     f.experience = "";
   } else {
     const committee = data.committees?.find((c) => c.id === f.committee);
-    if (!committee || !committee.seats.some((s) => s.name === f.seat)) return fail("That committee or seat does not exist.");
+    const selected = committee?.seats.find((s) => s.name === f.seat);
+    if (selected?.delegationOnly) return fail("This seat is reserved for delegations. Choose another seat.", 409, "seat_taken");
+    if (!selected) return fail("That committee or seat does not exist.");
   }
 
   // optional Cloudflare Turnstile

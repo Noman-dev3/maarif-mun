@@ -55,7 +55,7 @@ export default function Seats() {
               <li key={s.name}>
                 <button type="button" onClick={() => { setSel(s.name); setNote(v?.override?.note ?? ""); }} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition hover:shadow-sm ${tone[st]}`}>
                   <Flag code={s.flag} label={s.name} />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-semibold">{s.name}</span><span className="block truncate text-[12px] text-mute">{v?.reg ? v.reg.full_name : v?.override ? `Manual · ${v.override.note ?? st}` : "Open"}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-semibold">{s.name}</span><span className="block truncate text-[12px] text-mute">{v?.reg ? v.reg.full_name : s.delegationOnly && st === "available" ? "Delegations only" : v?.override ? `Manual · ${v.override.note ?? st}` : "Open"}</span></span>
                 </button>
               </li>
             );

@@ -7,7 +7,7 @@ import { eligibleAge, discountedFee, policySnapshot } from "@/supabase/functions
 import { emailError, mailDomainError, nameError, phoneError, studentNumberError, schoolError } from "@/supabase/functions/_shared/validate";
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { committeeLabel } from "@/lib/content";
+import { committeeLabel, individualSeat } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { callFn } from "@/lib/supabase";
 import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
@@ -51,7 +51,7 @@ export default function Registration() {
   const router = useRouter();
 
   const committee = committees.find((c) => c.id === f.committee);
-  const openSeats = useMemo(() => committee?.seats.filter((s) => (s.status ?? "available") === "available") ?? [], [committee]);
+  const openSeats = useMemo(() => committee?.seats.filter(individualSeat) ?? [], [committee]);
   const held = committee?.seats.filter((s) => s.status === "pending").length ?? 0;
 
   const update = (patch: Partial<Form>) => {
@@ -70,9 +70,9 @@ export default function Registration() {
     const c = committees.find((x) => x.id === id.toUpperCase());
     if (!c) return;
     const seat = c.seats.find((s) => s.name.toLowerCase() === seatName.toLowerCase());
-    const available = seat && (seat.status ?? "available") === "available";
+    const available = seat && individualSeat(seat);
     setGroup(false);update({ observer: false, committee: c.id, seat: available ? seat.name : "" });
-    if (seat) setNotice(available ? `${seat.name} selected in ${c.id}. Complete your details below to request it.` : `${seat.name} is unavailable. Please pick another open seat.`);
+    if (seat) setNotice(available ? `${seat.name} selected in ${c.id}. Complete your details below to request it.` : seat.delegationOnly && seat.status === "available" ? `${seat.name} is reserved for delegations. Choose another seat or register a delegation.` : `${seat.name} is unavailable. Please pick another open seat.`);
   });
   useEffect(() => {
     const onSeat = (e: Event) => { const d = (e as CustomEvent<SeatEventDetail>).detail; apply(d.committee, d.seat); };
@@ -243,7 +243,7 @@ export default function Registration() {
                       <option value="">{committee ? "Select an open seat" : "Select a committee first"}</option>
                       {seatReady && openSeats.map((s) => <option key={s.name} value={s.name}>{s.name}{s.state ? ` — ${s.state}` : ""}</option>)}
                     </select>
-                    {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Taken seats are hidden.</span>)}</label>
+                    {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Only seats open to individual delegates are listed.</span>)}</label>
                 </fieldset>
 
                 <fieldset className="mt-10">

@@ -51,6 +51,9 @@ const { act } = React,
   { fireEvent } = require("@testing-library/dom");
 const { choices, default: Team } = require("../components/site/Institutional");
 const meetings = structuredClone(ctx.content.committees);
+const reserved = meetings.find(c => c.id === "UNSC").seats.find(s => s.name === "France");
+reserved.delegationOnly = true;
+assert.equal(require("../lib/content").individualSeat(reserved), false);
 let options = choices(meetings, "UNSC");
 assert.ok(options.includes("France"));
 meetings

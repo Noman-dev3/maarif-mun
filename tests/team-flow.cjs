@@ -196,6 +196,14 @@ core.notifyAdmins = async (d, r, t) => emails.push(t);
     await require("./team-pg.cjs")(db, content, (r) => {
       row = r;
     });
+  for (const id of ["UNSC", "UNHRC", "WHO", "UNW"]) {
+    const seat = content.committees.find(c=>c.id===id).seats.find(s=>s.name==="France");
+    seat.delegationOnly = true;
+    for (const regType of ["School Delegate", "Private Delegate"]) {
+      const result = await run("register", {...base,regType,committee:id,seat:seat.name});
+      assert.match(result.error, /reserved for delegations/);
+    }
+  }
   for (const kind of [undefined, "private", "institutional"]) for (const school of [true, false]) {
     const team = structuredClone(roster);
     if (kind) team.kind = kind;
