@@ -25,7 +25,7 @@ export function choices(committees: Committee[], room: string) {
   const free = (id: string) =>
     committees
       .find((c) => c.id === id)
-      ?.seats.filter((s) => !s.status || s.status === "available")
+      ?.seats.filter((s) => s.delegationOnly && (!s.status || s.status === "available"))
       .map((s) => s.name) ?? [];
   return sharedRooms.includes(room)
     ? free("UNSC").filter((country) =>
