@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { individualSeat, seatStats, statusLabel, statusNote, type Committee, type Seat } from "@/lib/content";
+import { individualSeat, seatStats, statusLabel, statusNote, seatDisplayName, pnaSeatRole, compareSeatNames, type Committee, type Seat } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { Flag, SectionHead } from "./ui";
 
@@ -40,7 +40,7 @@ function Matrix({ c }: { c: Committee }) {
   const {content:{programme,sections},settings,seatReady,refreshSeats}=useSite();
   const [openOnly, setOpenOnly] = useState(false);
   if (!seatReady) return <button type="button" className="btn btn-line mt-5" onClick={refreshSeats}>Check seat availability</button>;
-  const seats = openOnly ? c.seats.filter(individualSeat) : c.seats;
+  const seats = (openOnly ? c.seats.filter(individualSeat) : [...c.seats]).sort((a, b) => compareSeatNames(c.id, a.name, b.name));
   const st = seatStats(c);
 
   return (
@@ -73,7 +73,8 @@ function Matrix({ c }: { c: Committee }) {
               >
                 <SeatIcon seat={s} />
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate text-[15px] font-medium ${st === "taken" ? "text-mute line-through" : "text-ink"}`}>{s.name}</span>
+                  <span className={`block text-[15px] font-medium ${c.id === "PNA" ? "whitespace-normal break-words" : "truncate"} ${st === "taken" ? "text-mute line-through" : "text-ink"}`}>{seatDisplayName(c.id, s.name)}</span>
+                  {c.id === "PNA" && pnaSeatRole(s.name) && <span className="block whitespace-normal break-words text-xs text-mute">{pnaSeatRole(s.name)}</span>}
                   {s.state && <span className="block truncate text-xs text-mute">{s.state}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate">

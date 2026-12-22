@@ -19,6 +19,33 @@ export type Committee = {
 };
 
 
+
+// Display-only labels; the complete seat name remains the registration identifier.
+function pnaSeatParts(seat: string) {
+  const separator = seat.indexOf(" — ");
+  if (separator < 0) return { person: seat, party: "", role: "" };
+  const person = seat.slice(0, separator);
+  const details = seat.slice(separator + 3);
+  const affiliation = details.match(/\s+\(([^()]+)\)\s*$/);
+  return {
+    person,
+    party: affiliation?.[1] ?? "",
+    role: affiliation ? details.slice(0, affiliation.index).trim() : details,
+  };
+}
+export function seatDisplayName(committee: string, seat: string) {
+  if (committee !== "PNA") return seat;
+  const { party, person } = pnaSeatParts(seat);
+  return party ? `${party} – ${person}` : person;
+}
+export function pnaSeatRole(seat: string) { return pnaSeatParts(seat).role; }
+export function compareSeatNames(committee: string, a: string, b: string) {
+  if (committee !== "PNA") return 0;
+  const x = pnaSeatParts(a), y = pnaSeatParts(b);
+  return Number(!x.party) - Number(!y.party) ||
+    x.party.localeCompare(y.party, "en") || x.person.localeCompare(y.person, "en");
+}
+
 export const committeeLabel = (c: Committee) => `${c.id} – ${c.title}`;
 export const individualSeat = (s: Seat) => !s.delegationOnly && (s.status ?? "available") === "available";
 export const seatStats = (c: Committee) => ({
