@@ -37,14 +37,14 @@ export function Fees() {
   }, []);
   const rates = settings.pricing.rates.Delegate;
   const fees = [rates?.school, rates?.private, settings.observerFees.maarif, settings.observerFees.nonMaarif];
-  return <section id="eligibility" className="wrap py-14">
+  return <section id="eligibility" className="wrap py-9">
     {sections.eligibility && <>
       <SectionHead title={texts.eligibilityTitle} lede={texts.eligibilityLede} />
-      <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
         {[labels.school,labels.private,labels.schoolObserver,labels.otherObserver].map((label,i) => {
           const base = fees[i];
           const fee = base ? discountedFee(base, settings.pricing.earlyBird, now) : null;
-          return <div key={label} className="rounded-2xl bg-mist p-4 md:p-6">
+          return <div key={label} className="rounded-2xl bg-mist p-3 md:p-4">
             <dt className="text-sm text-slate">{label}</dt>
             <dd className="mt-2 font-semibold text-navy md:text-xl">{fee === null ? "—" : settings.currency + " " + fee.toLocaleString("en-US")}</dd>
             {fee !== null && fee < (base ?? 0) && <dd className="mt-1 text-xs text-teal-d">{labels.early}</dd>}
@@ -52,7 +52,7 @@ export function Fees() {
         })}
       </dl>
     </>}
-    {sections.advisers && <div className="mt-6 flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-line p-6">
+    {sections.advisers && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-4">
       <div className="max-w-2xl"><h3 className="font-semibold">{texts.advisersTitle}</h3><p className="mt-2 text-sm leading-relaxed text-slate">{institutional.description}</p></div>
       {sections.register && <a className="btn btn-teal" href="#register">{institutional.cta}</a>}
     </div>}
@@ -93,17 +93,17 @@ export function Resources() {
   const { content: { resources, committees, disciplines, documents,sections } } = useSite();
   if(!sections.resources) return null;
   const files = [["Rules of Procedure", resources.rulesPdf],["Delegate Handbook",resources.handbookPdf],["Parental Consent Form",resources.consentPdf], ...committees.map(c=>[c.id+" study guide",c.guidePdf || c.guideUrl || ""])];
-  return <section id="resources" className="wrap py-14">
+  return <section id="resources" className="wrap py-9">
     <SectionHead title={documents.title} />
-    <div className="mt-6 grid gap-4 sm:grid-cols-2">
-      <div className="rounded-2xl bg-mist p-6"><h3 className="mb-4 font-semibold">{documents.policies}</h3>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="rounded-2xl bg-mist p-4"><h3 className="mb-4 font-semibold">{documents.policies}</h3>
         <div className="flex flex-col items-start gap-4"><PolicyLink kind="conduct"/><PolicyLink kind="refund"/></div>
       </div>
-      <div className="rounded-2xl border border-line p-6">
-        <details><summary className="cursor-pointer font-semibold">{documents.handbook}</summary>
+      <div className="rounded-2xl border border-line p-4">
+        <details><summary className="resource-toggle cursor-pointer font-semibold">{documents.handbook}</summary>
           {disciplines.map(d=><p key={d.title} className="mt-3 text-sm leading-relaxed"><strong>{d.title}</strong> — {d.text}</p>)}
         </details>
-        {files.some(([,url])=>url) ? files.map(([name,url])=>url && <a key={name} href={publicFile(url)} target="_blank" rel="noopener noreferrer" className="mt-3 block text-teal-d underline">{name}</a>) : <p className="mt-3 text-sm text-slate">{documents.empty}</p>}
+        {files.some(([,url])=>url) ? <details className="mt-3"><summary className="resource-toggle cursor-pointer font-semibold">Downloads and study guides</summary>{files.map(([name,url])=>url && <a key={name} href={publicFile(url)} target="_blank" rel="noopener noreferrer" className="mt-3 block text-teal-d underline">{name}</a>)}</details> : <p className="mt-3 text-sm text-slate">{documents.empty}</p>}
         {sections.tracking && <TrackRegistration />}
       </div>
     </div>
