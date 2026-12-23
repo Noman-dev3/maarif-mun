@@ -90,8 +90,9 @@ export function navigationLinks({navigation:n, sections:s, footer:f}:SiteContent
     {href:"#about-us", label:footer && f.home && f.home!=="About" ? f.home : "About Us", show:s.about},
     {href:"#committees",label:n.committees,show:s.committees},
     {href:"#schedule",label:n.schedule,show:s.schedule},
-    {href:"#resources",label:n.resources,show:s.resources},
+    {href:"#eligibility",label:"Fees",show:s.eligibility || s.advisers},
     {href:"#register",label:n.register,show:footer && s.register},
+    {href:"#resources",label:n.resources,show:s.resources},
     {href:"#contact",label:n.contact,show:s.contact}
   ].filter(link=>link.show && link.label);
 }

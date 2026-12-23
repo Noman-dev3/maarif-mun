@@ -1,98 +1,68 @@
 "use client";
 
-import { navigationLinks, secureUrl } from "@/lib/content";
+import { defaultContent, navigationLinks, secureUrl } from "@/lib/content";
 import { publicFile } from "@/lib/supabase";
 import { useSite } from "@/lib/site";
 import { Countdown, Knot, Logo, SectionHead, WhatsAppIcon } from "./ui";
 
 /* ───────────────────────── Overview (first screen after the intro) */
 export function Overview() {
-  const { content: { highlights:h, conference, committees, texts, sections, resources } } = useSite();
+  const { content: { highlights, conference, texts, sections, resources } } = useSite();
   if (!sections.overview) return <div id="about" />;
-  const facts: [string, string, string][] = [
-    [h.datesLabel, conference.datesShort, conference.year+" · "+h.duration],
-    [h.venueLabel, conference.venue.split(",")[0], h.city],
-    [h.committeeLabel, String(committees.length).padStart(2, "0"), committees.map((c) => c.id).join(" · ")],
-    [h.eligibilityLabel, "Ages 12–20", h.eligibilityNote],
-  ];
   return (
-    <section id="about" className="bg-white pt-24 md:pt-32" aria-labelledby="about-title">
-      <div className="wrap grid gap-y-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-x-16">
+    <section id="about" className="bg-white pt-20 md:pt-24" aria-labelledby="about-title">
+      <div className="wrap grid items-center gap-5 md:grid-cols-[1.25fr_1fr]">
         <div>
-          <p className="text-[15px] font-medium text-teal">{conference.edition} · {conference.dates}</p>
+          <p className="text-sm font-semibold text-teal-d">{conference.edition} · {conference.dates}</p>
+          <h1 id="about-title" className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">{texts.overviewTitle}</h1>
+          <p className="mt-2 text-slate">{conference.venue.split(",")[0]}, {highlights.city} · Ages 12–20</p>
           {resources.announcement && <p className="mt-3 rounded-xl bg-gold-l p-3 text-navy">{resources.announcement}</p>}
-          <h1 id="about-title" className="h1 mt-4 text-ink">{texts.overviewTitle}</h1>
-          <p className="lede mt-6 max-w-xl">{texts.overviewLede}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {sections.register && <a href="#register" className="btn btn-teal">{texts.overviewCta}</a>}
-            {sections.committees && <a href="#committees" className="btn btn-line">{texts.overviewCta2}</a>}
-          </div>
+          {sections.register && <a href="#register" className="btn btn-teal mt-4">{texts.overviewCta}</a>}
         </div>
-        <aside aria-labelledby="ambassador-title" className="ambassador relative col-span-full mt-4 overflow-hidden rounded-3xl text-white md:order-last">
-          <Knot className="pointer-events-none absolute -right-10 -top-16 rotate-12 text-white/10" size={300} />
-          <div className="relative p-6 md:p-9">
-            <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.18em] text-gold"><Knot size={24} /> Ambassador Programme</p>
-            <h2 id="ambassador-title" className="mt-4 font-display text-4xl leading-tight md:text-5xl">Become an Ambassador</h2>
-            <p className="mt-2 max-w-2xl text-white/85">Bring delegates from your school, college or university. Your paid delegate count determines your registration discount and rewards.</p>
-              <dl className="my-5 grid gap-3 md:grid-cols-3">
-                {[
-                  ["Tier 3", "7–13", "1 delegation", "50% OFF"],
-                  ["Tier 2", "14–20", "2 delegations", "FREE"],
-                  ["Tier 1", "21+", "3+ delegations", "FREE"],
-                ].map(([tier, count, groups, benefit]) => (
-                  <div key={tier} className="reward rounded-2xl border border-white/20 bg-white/10 p-5 lg:p-6">
-                    <dt className="text-sm font-semibold uppercase tracking-widest text-gold">{tier}</dt>
-                    <dd className="mt-2 text-4xl font-bold tracking-tight text-white">{benefit}</dd>
-                    <dd className="mt-1 text-sm font-medium text-white/80">Ambassador registration</dd>
-                    <dd className="mt-4 border-t border-white/20 pt-3 text-sm">
-                      <strong>{count} paid delegates</strong> ({groups})
-                    </dd>
-                    {tier !== "Tier 3" && (
-                      <dd className="mt-2 text-sm font-semibold text-gold">{tier === "Tier 2" ? "1 observer pass" : "2 observer passes"}</dd>
-                    )}
-                    <dd className="mt-2 text-sm">Certificate of Appreciation</dd>
-                    {tier === "Tier 1" && <dd className="mt-1 text-sm text-white/85">Plus a shout-out on the Maarif MUN Instagram page and stories</dd>}
-                  </div>
-                ))}
-              </dl>
-              <p className="rounded-xl bg-white/10 p-4 text-sm"><strong className="text-gold">Special Shield of Appreciation</strong><br />Lead Tier 1 with the most paid delegate registrations and take the stage as our Top Ambassador!</p>
-              <p className="mt-4 text-sm">Fewer than 7 paid delegates? You haven’t reached a tier yet. Your count carries forward, and each new paid delegate adds to it.</p>
-              {sections.register && (
-                <a className="btn mt-5 bg-gold text-[#10203d]" href="#register"
-                  onClick={() => document.getElementById("participation-delegation")?.click()}>
-                  Register Your Delegation
-                </a>
-              )}
-          </div>
-        </aside>
-        <div className="rounded-2xl bg-navy p-6 text-white md:p-8">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm text-white/60">{h.opening}</p>
-              <p className="mt-1 font-semibold">{conference.openingLabel}</p>
-            </div>
-            <Knot size={44} className="text-gold" />
-          </div>
-          <div className="mt-6"><Countdown /></div>
-          <p className="mt-6 border-t border-white/10 pt-5 text-sm leading-relaxed text-white/70">{texts.countdownNote}</p>
+        <div className="rounded-2xl bg-navy p-5 text-white">
+          <p className="mb-3 text-sm"><strong className="text-gold">{highlights.opening}</strong> · {conference.openingLabel}</p>
+          <Countdown />
         </div>
-      </div>
-      <div className="wrap mt-16 md:mt-24">
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-4">
-          {facts.map(([k, v, n]) => (
-            <div key={k} className="bg-white p-5 md:p-7">
-              <dt className="text-sm text-mute">{k}</dt>
-              <dd className="mt-2 text-xl font-semibold tracking-tight text-ink md:text-2xl">{v}</dd>
-              <dd className="mt-1 text-sm text-slate">{n}</dd>
-            </div>
-          ))}
-        </dl>
       </div>
     </section>
   );
 }
 
-/* ───────────────────────── About: host, academic standard, eligibility, experiences */
+export function Ambassador() {
+  const { content: { sections } } = useSite();
+  if (!sections.overview) return null;
+  return (
+    <section id="ambassador" className="wrap" aria-labelledby="ambassador-title">
+      <div className="ambassador rounded-3xl p-5 text-white md:p-7">
+        <h2 id="ambassador-title" className="flex items-center gap-3 font-display text-3xl md:text-4xl">
+          <Knot size={28} className="shrink-0 text-gold" /> Become an Ambassador
+        </h2>
+        <p className="mt-2 text-sm">Every paid delegate counts towards your tier. All tiers include a Certificate of Appreciation.</p>
+        <dl className="my-4 grid gap-2 md:grid-cols-3">
+          {[
+            ["Tier 3", "7–13", "1 delegation", "50% off registration", ""],
+            ["Tier 2", "14–20", "2 delegations", "Free registration", "1 observer pass"],
+            ["Tier 1", "21+", "3+ delegations", "Free registration", "2 observer passes and an Instagram shout-out on our page and stories"],
+          ].map(([tier, count, groups, benefit, extra]) => (
+            <div key={tier} className="reward rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm">
+              <dt className="font-semibold text-gold">{tier} · {benefit}</dt>
+              <dd className="mt-1">{count} paid delegates ({groups})</dd>
+              {extra && <dd className="text-white/85">{extra}</dd>}
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm">The Tier 1 ambassador with the most paid delegates receives the <strong className="text-gold">Special Shield of Appreciation</strong> on stage.</p>
+        {sections.register && (
+          <a className="btn mt-5 bg-gold text-[#10203d]" href="#register"
+            onClick={() => document.getElementById("participation-delegation")?.click()}>
+            Register Your Delegation
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function AssemblyGraphic() {
   return (
     <svg className="mun-assembly" viewBox="0 0 400 300" aria-hidden="true" fill="none">
@@ -121,61 +91,61 @@ function AssemblyGraphic() {
 export function AboutUs() {
   const { content: { highlights, sections } } = useSite();
   if (!sections.about) return null;
-  const benefits = [
-    ["Public speaking", "Deliver an opening speech, answer questions and learn to speak up even when the room disagrees.", "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M8 22h8"],
-    ["Research & judgement", "Compare sources, challenge assumptions and choose the evidence that best supports your position.", "M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M7 11l2 2 4-5"],
-    ["Negotiation", "Find common ground with another delegation and draft a proposal you can both defend.", "M3 3h13v10H9l-4 4v-4H3z M19 8h2v10h-2v3l-4-3h-5 M7 8h5"]
-  ];
+  const original = defaultContent.highlights;
   return (
     <section id="about-us" aria-labelledby="about-us-title" className="bg-white mun-about">
       <div className="wrap">
         <div className="mun-feature">
           <div>
             <h2 id="about-us-title">{highlights.aboutTitle}</h2>
-            <p className="mun-headline">Find your voice at <em>Maarif MUN.</em></p>
-            <p className="mun-intro">{highlights.aboutIntro}</p>
+            <p className="mun-intro mt-4">{highlights.aboutIntro === original.aboutIntro
+              ? "The International Qualifications Section at Pak-Turk Maarif, Hayatabad Campus, Peshawar, hosts three days of student-led diplomacy."
+              : highlights.aboutIntro}</p>
+            <p className="mun-intro mt-2">{highlights.aboutExperience === original.aboutExperience
+              ? "Across seven committees, delegates debate global issues, build alliances and draft solutions together."
+              : highlights.aboutExperience}</p>
+            <ul className="mt-4 grid grid-cols-2 gap-2 text-sm font-semibold text-[#ffda8e] sm:flex sm:flex-wrap sm:gap-x-5">
+              {["Research", "Public speaking", "Negotiation", "Leadership"].map(skill => <li key={skill}>{skill}</li>)}
+            </ul>
+            {sections.committees && <a className="mt-4 inline-block font-semibold underline underline-offset-4" href="#committees">Explore the committees →</a>}
           </div>
           <AssemblyGraphic />
-        </div>
-        <h3>What you gain as a delegate</h3>
-        <ul className="mun-benefits">
-          {benefits.map(([title,copy,path])=><li key={title}>
-            <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={path}/></svg>
-            <h4>{title}</h4><p>{copy}</p>
-          </li>)}
-        </ul>
-        <div className="mun-iq">
-          <h3>What the International Qualifications Section brings to MUN</h3>
-          <div><p>{highlights.aboutExperience}</p>
-          {sections.committees && <a href="#committees">Explore the committees <span aria-hidden="true">→</span></a>}</div>
         </div>
       </div>
     </section>
   );
 }
 
-export function About() {
+export function EventHighlights() {
   const { content: { highlights, texts, experiences, sections, resources } } = useSite();
-  const gallery = resources.galleryImages.filter(Boolean);
+  const gallery = sections.about ? resources.galleryImages.filter(Boolean) : [];
+  if (!sections.experiences && !gallery.length) return null;
   return (
-    <section className="pb-14">
-      {sections.about && gallery.length > 0 && <div className="wrap pt-10"><h2 className="text-xl font-semibold">{highlights.galleryTitle}</h2>
-        <div className="mt-4 flex gap-4 overflow-x-auto">{gallery.map((image,i)=>
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={i} src={publicFile(image)} loading="lazy" alt={"MAARIF MUN gallery " + (i+1)} className="h-52 rounded-xl object-cover"/>
-        )}</div></div>}
-      {sections.experiences && <div className="wrap mt-12">
-        <SectionHead title={texts.experiencesTitle} />
-        <div className="mt-10 flex flex-wrap justify-center gap-5">
-          {experiences.map((e) => (
-            <div key={e.title} className="w-full rounded-2xl bg-mist p-5 sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-2.5rem)/3)] min-[68.75rem]:w-[calc((100%-5rem)/5)]">
-              <p className="text-sm font-medium text-teal">{e.when}</p>
-              <p className="mt-3 text-lg font-semibold tracking-tight">{e.title}</p>
-              <p className="mt-2 text-[15px] leading-relaxed text-slate">{e.text}</p>
-            </div>
+    <section id="highlights" className="wrap pt-9">
+      <SectionHead title={sections.experiences ? texts.experiencesTitle : highlights.galleryTitle} />
+      {sections.experiences && (
+        <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {experiences.map(e => (
+            <details key={e.title} className="self-start rounded-xl bg-mist px-4 py-3">
+              <summary className="cursor-pointer font-semibold">
+                <span className="mr-2 text-sm text-teal-d">{e.when}</span>{e.title}
+              </summary>
+              <p className="mt-2 text-sm text-slate">{e.text}</p>
+            </details>
           ))}
         </div>
-      </div>}
+      )}
+      {gallery.length > 0 && (
+        <div className="mt-5">
+          {sections.experiences && <h3 className="font-semibold">{highlights.galleryTitle}</h3>}
+          <div className="mt-3 flex gap-3 overflow-x-auto">
+            {gallery.map((image,i) =>
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={publicFile(image)} loading="lazy" alt={"Maarif MUN gallery " + (i+1)} className="h-40 shrink-0 rounded-xl object-cover"/>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -184,13 +154,13 @@ export function Faq() {
   const { content: { texts, faqs, sections } } = useSite();
   if (!sections.faq) return null;
   return (
-    <section className="bg-white py-14" aria-labelledby="faq-title">
-      <div className="wrap grid gap-10 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-20">
+    <section className="bg-white py-9" aria-labelledby="faq-title">
+      <div className="wrap grid gap-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-20">
         <SectionHead id="faq-title" title={texts.faqTitle} lede={texts.faqLede} />
         <div className="border-t border-line">
           {faqs.map((f) => (
             <details key={f.q} className="group border-b border-line">
-              <summary className="flex items-center justify-between gap-6 py-5 text-lg font-semibold tracking-tight">
+              <summary className="flex items-center justify-between gap-6 py-4 text-base font-semibold tracking-tight">
                 {f.q}
                 <span className="relative h-3 w-3 shrink-0" aria-hidden="true">
                   <span className="absolute left-0 top-1/2 h-[1.5px] w-3 bg-ink" />
