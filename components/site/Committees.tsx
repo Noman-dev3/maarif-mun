@@ -13,6 +13,13 @@ export function selectSeat(committee: string, seat: string) {
   document.getElementById("register")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function openDelegationRegistration() {
+  const option = document.getElementById("participation-delegation");
+  if (!option) return;
+  option.click();
+  document.getElementById("register")?.scrollIntoView({ block: "start" });
+}
+
 function SeatIcon({ seat }: { seat: Seat }) {
   if (seat.custom === "pna") {
     return (
@@ -66,20 +73,24 @@ function Matrix({ c }: { c: Committee }) {
             <li key={s.name}>
               <button
                 type="button"
-                disabled={!open || !sections.register || !settings.registrationOpen}
-                onClick={() => selectSeat(c.id, s.name)}
-                title={open ? `Request ${s.name} in ${c.id}` : reserved ? "Reserved for delegations" : statusNote[st]}
-                className={`group flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${open ? "border-line bg-white hover:border-teal hover:bg-teal-l/40" : "cursor-not-allowed border-line bg-mist"}`}
+                disabled={(!open && !reserved) || !sections.register || !settings.registrationOpen}
+                onClick={reserved ? openDelegationRegistration : () => selectSeat(c.id, s.name)}
+                title={open ? `Request ${s.name} in ${c.id}` : reserved ? "Open delegation registration" : statusNote[st]}
+                className={`group flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${open ? "border-line bg-white hover:border-teal hover:bg-teal-l/40" : reserved ? "border-line bg-mist enabled:cursor-pointer enabled:hover:border-indigo-400" : "cursor-not-allowed border-line bg-mist"}`}
               >
                 <SeatIcon seat={s} />
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-[15px] font-medium ${c.id === "PNA" ? "whitespace-normal break-words" : "truncate"} ${st === "taken" ? "text-mute line-through" : "text-ink"}`}>{seatDisplayName(c.id, s.name)}</span>
+                  <span className={`block text-[15px] font-medium ${c.id === "PNA" || reserved ? "whitespace-normal break-words" : "truncate"} ${st === "taken" ? "text-mute line-through" : "text-ink"}`}>{seatDisplayName(c.id, s.name)}</span>
                   {c.id === "PNA" && pnaSeatRole(s.name) && <span className="block whitespace-normal break-words text-xs text-mute">{pnaSeatRole(s.name)}</span>}
                   {s.state && <span className="block truncate text-xs text-mute">{s.state}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate">
                   <span className={`h-1.5 w-1.5 rounded-full ${reserved ? "bg-indigo-400" : dot[st]}`} />
-                  {open ? <span className="text-teal group-hover:underline">Request</span> : reserved ? "Delegations only" : statusLabel[st]}
+                  {open ? <span className="text-teal group-hover:underline">Request</span> : reserved ? (
+                    <span className="text-slate group-hover:underline">
+                      Delegations only{sections.register && settings.registrationOpen && <span aria-hidden="true"> →</span>}
+                    </span>
+                  ) : statusLabel[st]}
                 </span>
               </button>
             </li>
