@@ -4,6 +4,7 @@ import { Fees, Resources } from "@/components/site/Resources";
 import Header from "@/components/site/Header";
 import { AboutUs, About, Faq, Footer, Overview } from "@/components/site/Sections";
 import Committees from "@/components/site/Committees";
+import Awards from "@/components/site/Awards";
 import Schedule from "@/components/site/Schedule";
 import Registration from "@/components/site/Registration";
 import Contact from "@/components/site/Contact";
@@ -22,6 +23,7 @@ export default function Home() {
         <AboutUs />
         <Fees />
         <Committees />
+        <Awards />
         <About />
         <Schedule />
         <Resources />
