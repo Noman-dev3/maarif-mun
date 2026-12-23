@@ -166,7 +166,7 @@ export default function Registration() {
                   </span>
                 </label>
               ))}
-              <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${group?"border-teal bg-teal-l":"border-line"}`}><input className="mt-1 accent-teal" type="radio" name="participation" checked={group} onChange={()=>setGroup(true)}/><span><strong>{institutional.label}</strong><span className="mt-1 block text-sm text-slate">{institutional.help}</span></span></label>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-5 ${group?"border-teal bg-teal-l":"border-line"}`}><input className="mt-1 accent-teal" type="radio" name="participation" id="participation-delegation" checked={group} onChange={()=>setGroup(true)}/><span><strong>{institutional.label}</strong><span className="mt-1 block text-sm text-slate">{institutional.help}</span></span></label>
             </div>
           </fieldset>
         )}

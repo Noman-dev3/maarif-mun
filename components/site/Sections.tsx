@@ -57,7 +57,12 @@ export function Overview() {
               </dl>
               <p className="rounded-xl bg-white/10 p-4 text-sm"><strong className="text-gold">Special Shield of Appreciation</strong><br />Lead Tier 1 with the most paid delegate registrations and take the stage as our Top Ambassador!</p>
               <p className="mt-4 text-sm">Fewer than 7 paid delegates? You haven’t reached a tier yet. Your count carries forward, and each new paid delegate adds to it.</p>
-              {sections.contact && <a className="btn mt-5 bg-gold text-[#10203d]" href="#contact">Ask the Secretariat about joining</a>}
+              {sections.register && (
+                <a className="btn mt-5 bg-gold text-[#10203d]" href="#register"
+                  onClick={() => document.getElementById("participation-delegation")?.click()}>
+                  Register Your Delegation
+                </a>
+              )}
           </div>
         </aside>
         <div className="rounded-2xl bg-navy p-6 text-white md:p-8">
