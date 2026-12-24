@@ -14,6 +14,7 @@ import {
   phoneError,
   teamInstitution,
   teamProblem,
+  memberContactsProblem,
 } from "@/supabase/functions/_shared/validate";
 import {
   discountedFee,
@@ -39,11 +40,13 @@ export function Roster({
   school,
   committees,
   change,
+  collectContacts = false,
 }: {
   team: Team;
   school: boolean;
   committees: Committee[];
   change: (v: Team) => void;
+  collectContacts?: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -87,6 +90,7 @@ export function Roster({
           );
         })}
       </div>
+      {collectContacts && <p className="text-sm text-slate">Enter the CNIC or B-Form number for every delegate. A parent or guardian's email and WhatsApp can be used if needed. Identity details are restricted to authorised administrators and are not printed on passes or emailed.</p>}
       {team.members.map((m, i) => {
         const update = (patch: Partial<typeof m>) =>
           change({
@@ -125,6 +129,23 @@ export function Roster({
                 onChange={(e) => update({ age: Number(e.target.value) })}
               />
             </label>
+            {collectContacts && <>
+              <label className="min-w-0 text-sm sm:col-span-2">
+                CNIC / B-Form number *
+                <input className="field mt-1 w-full" required type="text" inputMode="numeric" autoComplete="off" maxLength={15}
+                  placeholder="13 digits" value={m.cnic??""} onChange={e=>update({cnic:e.target.value})}/>
+              </label>
+              <label className="min-w-0 text-sm sm:col-span-2">
+                Email address *
+                <input className="field mt-1 w-full" required type="email" autoComplete="off" maxLength={254}
+                  value={m.email??""} onChange={e=>update({email:e.target.value})}/>
+              </label>
+              <label className="min-w-0 text-sm sm:col-span-2">
+                WhatsApp number *
+                <input className="field mt-1 w-full" required type="tel" autoComplete="off" maxLength={32} placeholder="03xx xxxxxxx"
+                  value={m.whatsapp??""} onChange={e=>update({whatsapp:e.target.value})}/>
+              </label>
+            </>}
             {school && (
               <label className="text-sm">
                 Student no.
@@ -197,7 +218,7 @@ export default function Institutional({ now, ambassadorCode="", setAmbassadorCod
       await refreshSeats();
       return setError("Check seat availability and try again.");
     }
-    const problem = teamProblem(team, school);
+    const problem = teamProblem(team, school) || memberContactsProblem(team);
     if (
       problem ||
       team.members.some(
@@ -356,6 +377,7 @@ export default function Institutional({ now, ambassadorCode="", setAmbassadorCod
           school={school}
           committees={content.committees}
           change={setTeam}
+          collectContacts
         />
       ) : (
         <>
@@ -389,7 +411,7 @@ export default function Institutional({ now, ambassadorCode="", setAmbassadorCod
               checked={conduct}
               onChange={(e) => setConduct(e.target.checked)}
             />{" "}
-            I confirm that all seven delegates’ details are accurate. Each delegate must present valid proof of age (B-Form, Smart Card, CNIC or passport) at entry. I understand that any delegate who provides false age or identity information will be denied entry and have their registration cancelled immediately without refund. Our delegation agrees to abide by the{" "}
+            I confirm that all seven delegates’ details are accurate and that I have permission to provide their identity and contact information, including parent or guardian consent where required. Each delegate must present valid proof of age (B-Form, Smart Card, CNIC or passport) at entry. I understand that any delegate who provides false age or identity information will be denied entry and have their registration cancelled immediately without refund. Our delegation agrees to abide by the{" "}
           </label>
           <PolicyLink kind="conduct" />
           <label className="block">
