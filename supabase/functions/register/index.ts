@@ -1,6 +1,6 @@
 import { eligibleAge, discountedFee, policySnapshot, type Policies } from "../_shared/eligibility.ts";
 // Public: prove the email address with a code, then create a registration, hold the seat, email delegate + Secretariat.
-import { type Team,teamInstitution,teamProblem,cleanTeam,emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
+import { type Team,teamInstitution,teamProblem,cleanTeam,memberContactsProblem,cleanMemberContacts,emailError, emailKey, mailDomainError, nameError, normalisePhone, phoneError, studentNumberError, schoolError, tidy } from "../_shared/validate.ts";
 import { CORS, fail, loadEmailConfig, sendEmail, json, notifyAdmins, ADMIN_DETAILS, REG_COLUMNS, type Reg, sendTemplate, service, sha256 } from "../_shared/core.ts";
 
 type Seat = { name: string; delegationOnly?: boolean };
@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
   const observer = body.observer === true;
   const team = body.delegation as Team | undefined;
   if(team!==undefined){
-    const problem=teamProblem(team,body.regType==="School Delegate");
+    const problem=teamProblem(team,body.regType==="School Delegate") || memberContactsProblem(team);
     if(observer || problem)return fail(problem||"Invalid registration.");
   }
   const f = {
@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
   let reg: Reg | null = null;
   for (let attempt = 0; attempt < 6 && !reg; attempt++) {
     const ref = team ? prefix+"D-"+crypto.randomUUID().slice(0,8).toUpperCase() : `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
-    const { data: row, error } = await db.from("registrations").insert({
+    const registration = {
       ambassador_code_input: observer ? null : clean(body.ambassadorCode,80) || null,
       delegation:team?cleanTeam(team):null, maarif_student_number:team?null:studentNumber || null,
       policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
@@ -172,8 +172,10 @@ Deno.serve(async (req) => {
       committee: f.committee, seat: observer || team ? ref : f.seat, experience: f.experience || null,
       status: "pending_payment", hold_expires_at: new Date(Date.now() + holdHours * 3600_000).toISOString(),
       amount, currency: settings.currency ?? "PKR", access_token_hash: await sha256(token), ip_hash: ipHash,
-    }).select(`${REG_COLUMNS}, ${ADMIN_DETAILS}`).single();
+    };
+    const { data: row, error } = team ? await db.rpc("register_delegation_with_contacts",{p_registration:registration,p_contacts:cleanMemberContacts(team)}) : await db.from("registrations").insert(registration).select(`${REG_COLUMNS}, ${ADMIN_DETAILS}`).single();
     if (!error) { reg = row as Reg; break; }
+    if(error.message.includes("delegation_member_contacts") || error.message.includes("invalid delegation contacts"))return fail("Check all seven delegates’ identity and contact details.",400);
     if(error.message.includes("duplicate participant"))return fail("A participant is already registered. Contact the Secretariat.",409);
     if(error.message.includes("campus limit"))return fail("Two delegations are already registered for this campus.",409);
     if(error.message.includes("one_seat")||error.message.includes("seat unavailable"))return fail("A selected seat is no longer available.",409,"seat_taken");
