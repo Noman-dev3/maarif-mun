@@ -165,6 +165,28 @@ export default function Delegates({ param,teams=false }: { param?: string;teams?
   );
 }
 
+type PrivateMember = {committee:string; member_name:string; cnic:string; email:string; whatsapp:string};
+function PrivateDelegateDetails({id}:{id:string}){
+ const [rows,setRows]=useState<PrivateMember[]|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [notice,setNotice]=useState("");
+ async function reveal(){
+  setBusy(true);setNotice("");
+  const {data,error}=await supabase().from("delegation_member_contacts").select("committee,member_name,cnic,email,whatsapp").eq("registration_id",id).order("committee");
+  setBusy(false);
+  if(error){setNotice("Private details could not be loaded. Check your administrator access.");return;}
+  setRows(data??[]);
+ }
+ return <div className="space-y-3 rounded-xl border border-line p-3">
+  <p className="text-sm font-semibold">Private delegate details</p>
+  <p className="text-xs text-mute">For authorised administrators only. These are the details submitted by the delegation lead. Do not share or include them in ordinary reports.</p>
+  {rows===null?<Btn disabled={busy} onClick={()=>void reveal()}>{busy?"Loading…":"View private details"}</Btn>:<>
+    <Btn onClick={()=>setRows(null)}>Hide private details</Btn>
+    {rows.length===0?<p className="text-sm text-mute">No private details were provided in this registration.</p>:rows.map(m=><div className="break-words border-t border-line pt-2 text-sm" key={m.committee}><strong>{m.committee} · {m.member_name}</strong><p>CNIC / B-Form: {m.cnic}</p><p>Email: {m.email}</p><p>WhatsApp: {m.whatsapp}</p></div>)}
+  </>}
+  {notice&&<p role="alert" className="text-sm text-red-700">{notice}</p>}
+ </div>;
+}
 function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => void }) {
   const { effectiveStatus, can, reload, settings } = useData();
   const toast = useToast();
@@ -248,6 +270,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           <Btn onClick={()=>setEditing(false)}>Discard edits</Btn></>:<>
           {reg.delegation.members.map(m=><p className="break-words border-b border-line pb-2 text-sm" key={m.committee}><strong>{m.committee} · {m.seat}</strong><br/>{m.name} · Age {m.age} {m.number&&"· "+m.number}</p>)}
           {can("admin")&& (payable||st==="paid")&&<Btn disabled={!!busy} onClick={()=>{setDraft(reg.delegation);setEditVersion(reg.updated_at);setEditing(true)}}>Edit members & allocations</Btn>}
+          {can("admin")&&<PrivateDelegateDetails key={reg.id} id={reg.id}/>}
           {can("admin")&&st!=="cancelled"&&<Btn variant="danger" disabled={!!busy} onClick={()=>{if(window.confirm("Cancel "+reg.ref+" and release all seven seats? No refund will be issued automatically."))void act("cancelTeam",{version:reg.updated_at},"Delegation cancelled")}}>Cancel delegation</Btn>}
           </>}
         </section>}
