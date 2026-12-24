@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { individualSeat, seatStats, statusLabel, statusNote, seatDisplayName, pnaSeatRole, compareSeatNames, type Committee, type Seat } from "@/lib/content";
+import { individualSeat, seatDisplayName, pnaSeatRole, compareSeatNames, type Committee, type Seat } from "@/lib/content";
 import { useSite } from "@/lib/site";
 import { Flag, SectionHead } from "./ui";
 
@@ -41,69 +41,40 @@ function SeatIcon({ seat }: { seat: Seat }) {
   return <Flag code={seat.flag} label={seat.name} />;
 }
 
-const dot: Record<NonNullable<Seat["status"]>, string> = { available: "bg-teal", pending: "bg-gold", taken: "bg-mute/50" };
-
 function Matrix({ c }: { c: Committee }) {
-  const {content:{programme,sections},settings,seatReady,refreshSeats}=useSite();
-  const [openOnly, setOpenOnly] = useState(false);
-  if (!seatReady) return <button type="button" className="btn btn-line mt-5" onClick={refreshSeats}>Check seat availability</button>;
-  const seats = (openOnly ? c.seats.filter(individualSeat) : [...c.seats]).sort((a, b) => compareSeatNames(c.id, a.name, b.name));
-  const st = seatStats(c);
-
+  const {content:{sections},settings,seatReady,refreshSeats}=useSite();
+  if (!seatReady) return <button type="button" className="btn btn-line mt-5" onClick={refreshSeats}>Check availability</button>;
+  const seats = c.seats.filter(individualSeat).sort((a,b)=>compareSeatNames(c.id,a.name,b.name));
+  const canRegister = sections.register && settings.registrationOpen;
   return (
     <div className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate">
-          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-teal" />{st.available} open</span>
-          {st.delegationOnly > 0 && <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-indigo-400" />{st.delegationOnly} delegations only</span>}
-          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-gold" />{st.pending} on hold</span>
-          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-mute/50" />{st.taken} taken</span>
-        </div>
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink">
-          <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="h-4 w-4 accent-[#00897b]" />
-          {programme.openOnly}
-        </label>
+        <h4 className="font-semibold text-ink">Choose a country or role</h4>
+        {canRegister && <button type="button" className="btn btn-line" onClick={openDelegationRegistration}>Register your delegation</button>}
       </div>
-      <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${c.id} country matrix`}>
-        {seats.map((s) => {
-          const st = s.status ?? "available";
-          const open = individualSeat(s);
-          const reserved = st === "available" && s.delegationOnly;
-          return (
-            <li key={s.name}>
-              <button
-                type="button"
-                disabled={(!open && !reserved) || !sections.register || !settings.registrationOpen}
-                onClick={reserved ? openDelegationRegistration : () => selectSeat(c.id, s.name)}
-                title={open ? `Request ${s.name} in ${c.id}` : reserved ? "Open delegation registration" : statusNote[st]}
-                className={`group flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${open ? "border-line bg-white hover:border-teal hover:bg-teal-l/40" : reserved ? "border-line bg-mist enabled:cursor-pointer enabled:hover:border-indigo-400" : "cursor-not-allowed border-line bg-mist"}`}
-              >
-                <SeatIcon seat={s} />
-                <span className="min-w-0 flex-1">
-                  <span className={`block text-[15px] font-medium ${c.id === "PNA" || reserved ? "whitespace-normal break-words" : "truncate"} ${st === "taken" ? "text-mute line-through" : "text-ink"}`}>{seatDisplayName(c.id, s.name)}</span>
-                  {c.id === "PNA" && pnaSeatRole(s.name) && <span className="block whitespace-normal break-words text-xs text-mute">{pnaSeatRole(s.name)}</span>}
-                  {s.state && <span className="block truncate text-xs text-mute">{s.state}</span>}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate">
-                  <span className={`h-1.5 w-1.5 rounded-full ${reserved ? "bg-indigo-400" : dot[st]}`} />
-                  {open ? <span className="text-teal group-hover:underline">Request</span> : reserved ? (
-                    <span className="text-slate group-hover:underline">
-                      Delegations only{sections.register && settings.registrationOpen && <span aria-hidden="true"> →</span>}
-                    </span>
-                  ) : statusLabel[st]}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+      {seats.length===0 && <p className="mt-4 text-sm text-mute">Please choose another committee or contact the Secretariat.</p>}
+      <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${c.id} registration choices`}>
+        {seats.map(s => (
+          <li key={s.name}>
+            <button type="button" disabled={!canRegister} onClick={()=>selectSeat(c.id,s.name)}
+              className="group flex w-full items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-3 text-left transition-colors enabled:hover:border-teal enabled:hover:bg-teal-l/40">
+              <SeatIcon seat={s}/>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-[15px] font-medium text-ink">{seatDisplayName(c.id,s.name)}</span>
+                {c.id==="PNA" && pnaSeatRole(s.name) && <span className="block break-words text-xs text-mute">{pnaSeatRole(s.name)}</span>}
+                {s.state && <span className="block text-xs text-mute">{s.state}</span>}
+              </span><span className="shrink-0 text-xs text-teal group-hover:underline">Request</span>
+            </button>
+          </li>
+        ))}
       </ul>
-      <p className="mt-4 text-sm text-mute">{sections.register && settings.registrationOpen ? programme.seatNote : ""}</p>
+      {canRegister && <p className="mt-4 text-sm text-mute">Choose an option to start registration. Your allocation is confirmed after payment verification.</p>}
     </div>
   );
 }
 
 export default function Committees() {
-  const { content: { committees, texts, sections, programme, agendaNotice },seatReady } = useSite();
+  const { content: { committees, texts, sections, programme, agendaNotice } } = useSite();
   const [active, setActive] = useState(committees[0]?.id ?? "");
   const c = committees.find((x) => x.id === active) ?? committees[0];
   if (!sections.committees || !c) return null;
@@ -128,7 +99,6 @@ export default function Committees() {
                 className={`shrink-0 rounded-full px-5 py-2.5 text-[15px] font-semibold transition-colors ${on ? "bg-navy text-white" : "bg-white text-slate hover:text-ink"}`}
               >
                 {x.id}
-                <span className={`ml-2 text-xs font-medium ${on ? "text-white/60" : "text-mute"}`}>{seatReady ? seatStats(x).available : "…"}</span>
               </button>
             );
           })}
