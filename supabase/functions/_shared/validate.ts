@@ -132,7 +132,7 @@ export function studentNumberError(value: string): string {
 
 export const sharedRooms = ["UNSC","UNHRC","WHO","UNW"];
 export const rooms = [...sharedRooms,"FIFA","PNA","CC"];
-export type Member = {committee:string;seat:string;name:string;age:number;number:string};
+export type Member = {committee:string;seat:string;name:string;age:number;number:string;cnic?:string;email?:string;whatsapp?:string};
 export type Team = {name:string; members:Member[]; kind?:"private"|"institutional"};
 
 // Previously submitted delegations have no kind and retain their stored campus.
@@ -162,4 +162,21 @@ export function teamProblem(team:Team,school:boolean){
 }
 export function cleanTeam(team:Team):Team {
  return {...(team.kind ? {kind:team.kind} : {}),name:tidy(team.name),members:team.members.map(({name,age,committee,seat,number})=>({name:tidy(name),age,committee,seat,number:number.trim()}))};
+}
+
+/** New registrations only; legacy rosters can still be reviewed and edited. */
+export function memberContactsProblem(team:Team):string {
+ const seen=new Set<string>();
+ for(const m of team.members){
+  const cnic=typeof m.cnic==="string"?m.cnic.trim().replace(/-/g,""):"";
+  if(!/^[0-9]{13}$/.test(cnic)||!(/^[0-9]{13}$|^[0-9]{5}-[0-9]{7}-[0-9]$/.test(m.cnic?.trim()??"")))return m.committee+": Enter the 13-digit CNIC or B-Form number.";
+  if(seen.has(cnic))return "Each delegate must have a different CNIC or B-Form number.";
+  seen.add(cnic);
+  if(typeof m.email!=="string"||emailError(m.email))return m.committee+": Enter a valid delegate or parent/guardian email.";
+  if(typeof m.whatsapp!=="string"||phoneError(m.whatsapp))return m.committee+": Enter a valid delegate or parent/guardian WhatsApp number.";
+ }
+ return "";
+}
+export function cleanMemberContacts(team:Team){
+ return team.members.map(m=>({committee:m.committee,cnic:m.cnic!.trim().replace(/-/g,""),email:m.email!.trim().toLowerCase(),whatsapp:normalisePhone(m.whatsapp!)}));
 }
