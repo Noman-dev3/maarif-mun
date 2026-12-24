@@ -56,7 +56,6 @@ export default function Registration() {
 
   const committee = committees.find((c) => c.id === f.committee);
   const openSeats = useMemo(() => committee?.seats.filter(individualSeat).sort((a, b) => compareSeatNames(committee?.id ?? "", a.name, b.name)) ?? [], [committee]);
-  const held = committee?.seats.filter((s) => s.status === "pending").length ?? 0;
 
   const update = (patch: Partial<Form>) => {
     const next = { ...f, ...patch };
@@ -262,7 +261,7 @@ export default function Registration() {
                       {seatReady && openSeats.map((s) => <option key={s.name} value={s.name}>{seatDisplayName(committee?.id ?? "", s.name)}{committee?.id !== "PNA" && s.state ? ` — ${s.state}` : ""}</option>)}
                     </select>
                     {committee?.id === "PNA" && f.seat && <span className="mt-1.5 block whitespace-normal break-words text-sm font-medium">{seatDisplayName("PNA", f.seat)}</span>}
-                    {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">{committee.id}: {openSeats.length} seats open{held ? ` · ${held} on hold` : ""}. Only seats open to individual delegates are listed.</span>)}</label>
+                    {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">Choose from the listed options.</span>)}</label>
                 </fieldset>
 
                 <fieldset hidden={step!==2} className={step===2?"mt-5":"hidden"}>
