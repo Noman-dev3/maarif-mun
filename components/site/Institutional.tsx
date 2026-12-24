@@ -20,6 +20,7 @@ import {
   policySnapshot,
 } from "@/supabase/functions/_shared/eligibility";
 import { PolicyLink } from "./Resources";
+import AmbassadorCode from "./AmbassadorCode";
 
 export function choices(committees: Committee[], room: string) {
   const free = (id: string) =>
@@ -142,7 +143,7 @@ export function Roster({
     </div>
   );
 }
-export default function Institutional({ now }: { now: number }) {
+export default function Institutional({ now, ambassadorCode="", setAmbassadorCode=()=>{} }: { now: number; ambassadorCode?:string; setAmbassadorCode?:(v:string)=>void }) {
   const { content, settings, refreshSeats, live, seatReady } = useSite(),
     router = useRouter();
   const [step, setStep] = useState(1),
@@ -214,6 +215,7 @@ export default function Institutional({ now }: { now: number }) {
     setBusy(true);
     const result = await callFn<{ ref: string; token: string }>("register", {
       ...info,
+      ambassadorCode,
       campus,
       delegation: team,
       total,
@@ -267,7 +269,7 @@ export default function Institutional({ now }: { now: number }) {
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <label>
-              Affiliation
+              Are you a Maarif student? *
               <select
                 required
                 className="field mt-1"
@@ -286,7 +288,7 @@ export default function Institutional({ now }: { now: number }) {
               </select>
             </label>
             <label>
-              Delegation Type
+              Is your school sending the team? *
               <select required className="field mt-1" value={team.kind ?? ""}
                 onChange={(e) => {
                   setTeam({ ...team, kind: (e.target.value || undefined) as Team["kind"] });
@@ -330,7 +332,7 @@ export default function Institutional({ now }: { now: number }) {
                     ][i]
                   }
                   <input
-                    required
+                    required name={key} id={"lead-"+key} autoComplete={i===1?"email":i===2?"tel":"name"}
                     className="field mt-1"
                     type={i === 1 ? "email" : i === 2 ? "tel" : "text"}
                     maxLength={[120, 254, 32][i]}
@@ -374,6 +376,7 @@ export default function Institutional({ now }: { now: number }) {
               {m.name} · Age {m.age} {m.number && "· " + m.number}
             </p>
           ))}
+          <AmbassadorCode value={ambassadorCode} change={setAmbassadorCode}/>
           <p>
             Pay once for all seven. Upload one receipt. The Secretariat checks
             payment before confirming the seats. The hold lasts{" "}

@@ -52,8 +52,9 @@ export function Ambassador() {
           ))}
         </dl>
         <p className="text-sm">The Tier 1 ambassador with the most paid delegates receives the <strong className="text-gold">Special Shield of Appreciation</strong> on stage.</p>
+        <a className="btn mt-5 bg-gold text-[#10203d]" href="/ambassador">Become an Ambassador</a>
         {sections.register && (
-          <a className="btn mt-5 bg-gold text-[#10203d]" href="#register"
+          <a className="btn btn-line mt-5 ml-2" href="#register"
             onClick={() => document.getElementById("participation-delegation")?.click()}>
             Register Your Delegation
           </a>

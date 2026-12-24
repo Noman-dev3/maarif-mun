@@ -91,6 +91,7 @@ export function navigationLinks({navigation:n, sections:s, footer:f}:SiteContent
     {href:"#committees",label:n.committees,show:s.committees},
     {href:"#schedule",label:n.schedule,show:s.schedule},
     {href:"#eligibility",label:"Fees",show:s.eligibility || s.advisers},
+    {href:"/ambassador",label:"Ambassadors",show:s.register},
     {href:"#register",label:n.register,show:footer && s.register},
     {href:"#resources",label:n.resources,show:s.resources},
     {href:"#contact",label:n.contact,show:s.contact}

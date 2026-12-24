@@ -57,9 +57,9 @@ export default function Header() {
             {NAV.map((n) => (
               <a key={n.href} href={n.href} className={`text-[15px] font-medium transition-opacity ${solid ? "text-slate hover:text-ink" : "opacity-80 hover:opacity-100"}`}>{n.label}</a>
             ))}
-            {sections.register && <a href="#register" className="btn btn-teal !min-h-[40px] !px-5 !text-[14px]">{n.registerNow}</a>}
+            {sections.register && <a href="/register" className="btn btn-teal !min-h-[40px] !px-5 !text-[14px]">{n.registerNow}</a>}
           </nav>
-          {sections.register && <a href="#register" className="ml-auto rounded-full bg-teal px-3 py-2 text-sm text-white xl:hidden">{n.register}</a>}
+          {sections.register && <a href="/register" className="ml-auto rounded-full bg-teal px-3 py-2 text-sm text-white xl:hidden">{n.register}</a>}
           <button type="button" aria-label="Dark mode" aria-pressed={dark} title={dark ? "Use light mode" : "Use dark mode"} onClick={toggleTheme}
             className="grid size-10 shrink-0 place-items-center rounded-full border border-current/25 hover:bg-current/10">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
@@ -76,7 +76,7 @@ export default function Header() {
             <button type="button" className="font-medium" onClick={() => setOpen(false)}>{n.close}</button>
           </div>
           <nav className="wrap mt-6 flex flex-col" aria-label="Mobile">
-            {[...NAV, ...(sections.register?[{ href: "#register", label: n.registerNow }]:[])].map((n) => (
+            {[...NAV, ...(sections.register?[{ href: "/register", label: n.registerNow }]:[])].map((n) => (
               <a key={n.href} href={n.href} onClick={() => setOpen(false)} className="border-b border-line py-5 text-2xl font-semibold tracking-tight">{n.label}</a>
             ))}
           </nav>

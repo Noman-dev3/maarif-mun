@@ -28,6 +28,10 @@ Deno.serve(async (req) => {
   };
   if (clean(body.botcheck, 10)) return fail("Rejected", 400);
   if (team && !f.institution) return fail("Enter the institution and campus for this delegation.");
+  if(!team&&(body.firstName!==undefined||body.lastName!==undefined)){
+    const first=clean(body.firstName,60),last=clean(body.lastName,60);
+    if(!first||!last||! /\p{L}/u.test(first)||! /\p{L}/u.test(last)||tidy(first+" "+last)!==f.fullName)return fail("Enter your first and last name.");
+  }
   const invalid = nameError(f.fullName) || emailError(f.email) || phoneError(f.whatsapp) || schoolError(f.institution);
   if (invalid) return fail(invalid);
   if (!team && !observer && !f.seat) return fail("Please select a country or portfolio.");
@@ -160,6 +164,7 @@ Deno.serve(async (req) => {
   for (let attempt = 0; attempt < 6 && !reg; attempt++) {
     const ref = team ? prefix+"D-"+crypto.randomUUID().slice(0,8).toUpperCase() : `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const { data: row, error } = await db.from("registrations").insert({
+      ambassador_code_input: observer ? null : clean(body.ambassadorCode,80) || null,
       delegation:team?cleanTeam(team):null, maarif_student_number:team?null:studentNumber || null,
       policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
       ref, age, full_name: f.fullName, email: f.email, email_key: key, whatsapp: f.whatsapp, institution: f.institution, category: f.category,

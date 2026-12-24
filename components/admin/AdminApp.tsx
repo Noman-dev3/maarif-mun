@@ -17,6 +17,7 @@ import Emails from "./pages/Emails";
 import Team from "./pages/Team";
 import Activity from "./pages/Activity";
 import Messages from "./pages/Messages";
+import Ambassadors from "./pages/Ambassadors";
 
 type Phase =
   | { k: "loading" } | { k: "login" } | { k: "denied" } | { k: "newpass" }
@@ -100,6 +101,7 @@ const NAV = [
   { id: "overview", label: "Overview", icon: "home" },
   { id: "teams", label:"Delegations", icon:"users" },
   { id: "delegates", label: "Registrations", icon: "users" },
+  { id: "ambassadors", label: "Ambassadors", icon: "users", min:"admin" as const },
   { id: "checkin", label: "Pass check-in", icon: "shield", min:"admin" as const },
   { id: "seats", label: "Seats", icon: "grid" },
   { id: "messages", label: "Messages", icon: "inbox" },
@@ -164,6 +166,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         <main className="mx-auto max-w-[1280px] px-4 py-8 md:px-8">
           {page === "checkin" && can("admin") && <CheckIn key={param} code={param}/>}
           {page === "overview" && <Overview />}
+          {page === "ambassadors" && can("admin") && <Ambassadors />}
           {page === "teams" && <Delegates key="teams" teams param={param} />}
           {page === "delegates" && <Delegates param={param} />}
           {page === "seats" && <Seats />}
