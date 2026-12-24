@@ -205,7 +205,7 @@ export default function Institutional({ now, ambassadorCode="", setAmbassadorCod
       )
     ) {
       setStep(2);
-      return setError(problem || "A seat was taken. Review your selections.");
+      return setError(problem || "An allocation is no longer available. Review your selections.");
     }
     if (step === 2) {
       setStep(3);
