@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
     f.committee="Delegation";
     f.seat=team.members[0].seat;
     f.experience="";
-    for(const m of team.members) if(!data.committees?.find(c=>c.id===m.committee)?.seats.some(x=>x.name===m.seat))return fail("Invalid allocation.");
+    for(const m of team.members) if(!data.committees?.find(c=>c.id===m.committee)?.seats.some(x=>x.name===m.seat && x.delegationOnly === true))return fail("A selected allocation is unavailable. Please review your selections.",409,"seat_taken");
   } else if (observer) {
     f.committee = "Observer";
     f.category = "Observer";
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
   } else {
     const committee = data.committees?.find((c) => c.id === f.committee);
     const selected = committee?.seats.find((s) => s.name === f.seat);
-    if (selected?.delegationOnly) return fail("This seat is reserved for delegations. Choose another seat.", 409, "seat_taken");
+    if (selected?.delegationOnly) return fail("This choice is unavailable. Choose another allocation.", 409, "seat_taken");
     if (!selected) return fail("That committee or seat does not exist.");
   }
 
@@ -178,7 +178,7 @@ Deno.serve(async (req) => {
     if(error.message.includes("campus limit"))return fail("Two delegations are already registered for this campus.",409);
     if(error.message.includes("one_seat")||error.message.includes("seat unavailable"))return fail("A selected seat is no longer available.",409,"seat_taken");
     if (error.code === "23505" && error.message.includes("registrations_active_seat"))
-      return fail(`${f.seat} was just taken by another delegate. Please choose another seat.`, 409, "seat_taken");
+      return fail(`${f.seat} is no longer available. Please choose another allocation.`, 409, "seat_taken");
     if (error.code !== "23505") { console.error(error); return fail("Could not save your registration. Please try again.", 500); }
   }
   if (!reg) return fail("Could not create a reference. Please try again.", 500);
