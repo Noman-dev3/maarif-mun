@@ -167,7 +167,7 @@ export default function Registration() {
       <div className="wrap">
         <SectionHead id="reg-title" title={group?institutional.title:f.observer ? copy.observerTitle : texts.registerTitle} lede={group?"Seven delegates. The lead can be one of them or a separate person. One payment.":f.observer ? copy.observerLede : texts.registerLede} />
 
-        {(sections.eligibility || sections.advisers) && <a href="#eligibility" className="mt-3 inline-block font-semibold text-teal-d underline">{copy.feesLink}</a>}
+        {(sections.eligibility || sections.advisers) && <a href="/#eligibility" className="mt-3 inline-block font-semibold text-teal-d underline">{copy.feesLink}</a>}
         {settings.registrationOpen && (
           <fieldset className="mt-8">
             <legend className="mb-3 text-lg font-semibold">{copy.prompt}</legend>
