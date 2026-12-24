@@ -34,6 +34,7 @@ Deno.serve(async req=>{
   if(actor&&data)await audit("ambassadors",data.id,{status:"pending"});
   return json({ok:true,message:"Application received. The Secretariat will review it."});
  }
+ if(action==="programme"){const {data}=await db.from("ambassador_settings").select("cutoff_at,count_maarif").eq("id","main").single();return json({ok:true,settings:data});}
  if(action==="lookup"){
   const {data:allowed}=await db.rpc("ambassador_lookup_allowed",{p_ip:ip});if(allowed!==true)return fail("Too many code checks. Try again in a minute.",429);
   const normalized=key(clean(b.code,80));if(!normalized)return json({ok:true,found:false});
@@ -54,7 +55,9 @@ Deno.serve(async req=>{
  if(action==="list"){
   const {data:rows,error}=await db.from("ambassadors").select("id,first_name,last_name,email,whatsapp,school,grade,maarif,status,code,instagram_consent,created_at,approved_at");
   if(error)return fail("Could not load ambassadors.",503);
-  const results=await Promise.all((rows??[]).map(async a=>({...a,progress:(await db.rpc("ambassador_progress",{p_id:a.id})).data})));
+  const {data:pricing}=await db.from("public_settings").select("data").eq("id","main").single();
+  const {data:allRegs}=await db.from("registrations").select("ref,full_name,email,reg_type,committee,status,amount,delegation");
+  const results=await Promise.all((rows??[]).map(async a=>{const progress=(await db.rpc("ambassador_progress",{p_id:a.id})).data;const rate=Number(pricing?.data?.pricing?.rates?.Delegate?.[a.maarif?"school":"private"]);const tier=progress?.tier??0;const suggestedFee=Number.isFinite(rate)?rate*(tier===1||tier===2?0:tier===3 ? 0.5 : 1):null;const name=tidy(a.first_name+" "+a.last_name).toLowerCase();const own=(allRegs??[]).filter(r=>r.committee!=="Observer"&&((r.email?.toLowerCase()===a.email.toLowerCase()&&tidy(r.full_name).toLowerCase()===name)||r.delegation?.members?.some((m:{name:string})=>tidy(m.name).toLowerCase()===name))).map(r=>({ref:r.ref,status:r.status,amount:r.amount,team:!!r.delegation}));return {...a,progress,suggestedFee,own};}));
   const {data:settings}=await db.from("ambassador_settings").select("cutoff_at,count_maarif").eq("id","main").single();
   const {data:referrals}=await db.from("registrations").select("ref,full_name,status,ambassador_id,ambassador_code_input").not("ambassador_code_input","is",null);
   return json({ok:true,ambassadors:results,settings,referrals:referrals??[]});
