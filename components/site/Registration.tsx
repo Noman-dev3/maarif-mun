@@ -15,8 +15,8 @@ import { SEAT_EVENT, type SeatEventDetail } from "./Committees";
 import { PolicyLink } from "./Resources";
 import { Logo, SectionHead, WhatsAppIcon, waLink } from "./ui";
 
-type Form = { observer: boolean; name: string; email: string; whatsapp: string; institution: string; studentNumber: string; conductAccepted: boolean; refundAccepted: boolean; regType: string; age: string; committee: string; seat: string; experience: string };
-const EMPTY: Form = { observer: false, name: "", email: "", whatsapp: "", institution: "", studentNumber: "", conductAccepted: false, refundAccepted: false, regType: "", age: "", committee: "", seat: "", experience: "" };
+type Form = { observer: boolean; name: string; email: string; whatsapp: string; institution: string; studentNumber: string; conductAccepted: boolean; refundAccepted: boolean; regType: string; age: string; committee: string; seat: string; secondChoice: string; experience: string };
+const EMPTY: Form = { observer: false, name: "", email: "", whatsapp: "", institution: "", studentNumber: "", conductAccepted: false, refundAccepted: false, regType: "", age: "", committee: "", seat: "", secondChoice: "", experience: "" };
 type Errors = Partial<Record<keyof Form, string>>;
 
 function validate(f: Form): Errors {
@@ -29,7 +29,8 @@ function validate(f: Form): Errors {
   if (!f.refundAccepted) e.refundAccepted = "Please accept the refund policy.";
   if (!["School Delegate", "Private Delegate"].includes(f.regType)) e.regType = "Please select a registration type.";
   if (!f.observer && !f.committee) e.committee = "Please select a committee.";
-  if (!f.observer && !f.seat) e.seat = "Please select a country or portfolio.";
+  if (!f.observer && !f.seat) e.seat = "Please select your first choice.";
+  if(!f.observer && f.secondChoice && f.secondChoice===f.seat)e.secondChoice="Choose a different second choice.";
   return e;
 }
 
@@ -60,7 +61,8 @@ export default function Registration() {
   const update = (patch: Partial<Form>) => {
     const next = { ...f, ...patch };
     if (patch.committee !== undefined) setNotice("");
-    if (patch.committee !== undefined && patch.committee !== f.committee) next.seat = patch.seat ?? "";
+    if (patch.committee !== undefined && patch.committee !== f.committee) {next.seat = patch.seat ?? "";next.secondChoice="";}
+    if(next.seat===next.secondChoice||next.observer)next.secondChoice="";
     if (next.regType !== "School Delegate") next.studentNumber = "";
     if (patch.regType !== undefined && patch.regType !== f.regType && (f.regType || patch.regType === "School Delegate")) next.institution = "";
     setF(next);
@@ -94,7 +96,7 @@ export default function Registration() {
     if(!firstName.trim()||!lastName.trim())v.name="Enter both first and last name.";
     if (!f.observer && f.seat && (!seatReady || !openSeats.some(s=>s.name===f.seat))) v.seat="Check availability and choose an open seat.";
     setErrors(v);
-    if (Object.keys(v).length) { setStep(Object.keys(v).some(k=>["name","age","email","whatsapp","regType","institution","studentNumber"].includes(k))?1:Object.keys(v).some(k=>["committee","seat"].includes(k))?2:3); requestAnimationFrame(() => summary.current?.focus()); return; }
+    if (Object.keys(v).length) { setStep(Object.keys(v).some(k=>["name","age","email","whatsapp","regType","institution","studentNumber"].includes(k))?1:Object.keys(v).some(k=>["committee","seat","secondChoice"].includes(k))?2:3); requestAnimationFrame(() => summary.current?.focus()); return; }
     if (bot || status.k === "sending" || !baseFee) return;
     const emailCode = newCode ? "" : code.trim();
     if (verify && !newCode && !/^\d{6}$/.test(emailCode)) {
@@ -124,14 +126,14 @@ export default function Registration() {
     } else if (r.code === "email_invalid") {
       setVerify(null); setErrors({ email: r.error });
     }
-    if (r.code === "seat_taken") { await refreshSeats(); setF((p) => ({ ...p, seat: "" })); }
+    if (r.code === "seat_taken") { await refreshSeats(); setF((p) => ({ ...p, seat: "" })); setStep(2); }
     setStatus({ k: "error", msg: r.error });
   };
 
   const nextStep = () => {
     const v=validate(f);
     if(!firstName.trim()||!lastName.trim())v.name="Enter both first and last name.";
-    const keys = step===1?["name","age","email","whatsapp","regType","institution","studentNumber"]:["committee","seat"];
+    const keys = step===1?["name","age","email","whatsapp","regType","institution","studentNumber"]:["committee","seat","secondChoice"];
     const relevant=Object.fromEntries(Object.entries(v).filter(([k])=>keys.includes(k))) as Errors;
     if(step===2&&(!seatReady||!openSeats.some(s=>s.name===f.seat)))relevant.seat="Choose an available seat.";
     setTried(true);setErrors(relevant);
@@ -255,13 +257,22 @@ export default function Registration() {
                     </select>
                     {err("committee")}</label>
                   {allocationPolicy && <p className="text-sm text-slate sm:col-span-2">{allocationPolicy}</p>}
-                  <label className="min-w-0 sm:col-span-2"><span className="text-sm font-medium">Country, team or role *</span>
+                  <label className="min-w-0 sm:col-span-2"><span className="text-sm font-medium">First Choice — country, team or role *</span>
                     <select {...a11y("seat")} className="field mt-1.5" disabled={!committee || !seatReady} value={openSeats.some(s=>s.name===f.seat)?f.seat:""} onChange={(e) => update({ seat: e.target.value })}>
                       <option value="">{committee ? "Select an open seat" : "Select a committee first"}</option>
                       {seatReady && openSeats.map((s) => <option key={s.name} value={s.name}>{seatDisplayName(committee?.id ?? "", s.name)}{committee?.id !== "PNA" && s.state ? ` — ${s.state}` : ""}</option>)}
                     </select>
                     {committee?.id === "PNA" && f.seat && <span className="mt-1.5 block whitespace-normal break-words text-sm font-medium">{seatDisplayName("PNA", f.seat)}</span>}
                     {!seatReady ? <button type="button" onClick={refreshSeats}>Check seat availability</button> : err("seat") ?? (committee && <span className="mt-1.5 block text-sm text-mute">Choose from the listed options.</span>)}</label>
+                  <label className="min-w-0 sm:col-span-2"><span className="text-sm font-medium">Second Choice — optional</span>
+                    <select {...a11y("secondChoice")} className="field mt-1.5" disabled={!committee||!seatReady||!f.seat} value={f.secondChoice} onChange={e=>update({secondChoice:e.target.value})}>
+                      <option value="">No second choice</option>
+                      {f.secondChoice&&!openSeats.some(s=>s.name===f.secondChoice)&&<option value={f.secondChoice}>{seatDisplayName(committee?.id??"",f.secondChoice)} (preference)</option>}
+                      {openSeats.filter(s=>s.name!==f.seat).map(s=><option key={s.name} value={s.name}>{seatDisplayName(committee?.id??"",s.name)}</option>)}
+                    </select>
+                    {err("secondChoice")}
+                    <span className="mt-1.5 block text-sm text-mute">Only your first choice is held. The second choice is a backup preference, not a reservation.</span>
+                  </label>
                 </fieldset>
 
                 <fieldset hidden={step!==2} className={step===2?"mt-5":"hidden"}>
@@ -271,7 +282,7 @@ export default function Registration() {
                 </fieldset>
 
                 </>}
-                {step===3&&<><div className="mb-4 rounded-xl border border-line p-4 break-words"><p className="font-semibold">{f.name} · Age {f.age}</p><p>{f.email} · {f.whatsapp}</p><p>{f.institution||"Maarif"} · {f.observer?"Observer":f.committee+" · "+f.seat}</p><p className="mt-2">Payment deadline: {settings.holdHours} hours after registration.</p></div>{!f.observer&&<AmbassadorCode value={ambassadorCode} change={setAmbassadorCode}/>}</>}
+                {step===3&&<><div className="mb-4 rounded-xl border border-line p-4 break-words"><p className="font-semibold">{f.name} · Age {f.age}</p><p>{f.email} · {f.whatsapp}</p><p>{f.institution||"Maarif"} · {f.observer?"Observer":f.committee+" · First Choice: "+f.seat}</p>{!f.observer&&f.secondChoice&&<p>Second Choice: {seatDisplayName(f.committee,f.secondChoice)} (backup only)</p>}<p className="mt-2">Payment deadline: {settings.holdHours} hours after registration.</p></div>{!f.observer&&<AmbassadorCode value={ambassadorCode} change={setAmbassadorCode}/>}</>}
                 <fieldset hidden={step!==3} className={step===3?"mt-8 space-y-4 rounded-2xl bg-mist p-5 text-sm leading-relaxed":"hidden"}>
                   <legend className="sr-only">Required agreements</legend>
                   <div><input {...a11y("conductAccepted")} type="checkbox" required className="mr-2 size-4 align-middle accent-teal" checked={f.conductAccepted} onChange={e=>update({conductAccepted:e.target.checked})} aria-label="Agree to the Code of Conduct" aria-describedby="reg-age-declaration" />

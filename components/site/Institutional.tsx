@@ -52,44 +52,31 @@ export function Roster({
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         {["UNSC", "FIFA", "PNA", "CC"].map((room, i) => {
-          const options = choices(committees, room),
-            seat = team.members.find((m) => m.committee === room)?.seat || "";
+          const options = choices(committees, room), member=team.members.find(m=>m.committee===room),
+            seat = member?.seat || "", second = member?.secondChoice || "";
+          const changeChoice=(value:string,backup:boolean)=>change({...team,members:team.members.map(m=>(i?m.committee===room:sharedRooms.includes(m.committee))?(backup?{...m,secondChoice:value}:{...m,seat:value,secondChoice:m.secondChoice===value?"":m.secondChoice}):m)});
           return (
-            <label key={room} className="min-w-0 text-sm font-semibold">
-              {i
-                ? room + " selection"
-                : "Country for UNSC, UNHRC, WHO & UN Women"}
-              <select
-                className="field mt-2 w-full"
-                required
-                value={options.includes(seat) ? seat : ""}
-                onChange={(e) =>
-                  change({
-                    ...team,
-                    members: team.members.map((m) =>
-                      (
-                        i
-                          ? m.committee === room
-                          : sharedRooms.includes(m.committee)
-                      )
-                        ? { ...m, seat: e.target.value }
-                        : m,
-                    ),
-                  })
-                }
-              >
-                <option value="">
-                  {options.length ? "Choose…" : "No availability"}
-                </option>
-                {options.map((x) => (
-                  <option key={x} value={x}>{seatDisplayName(room, x)}</option>
-                ))}
-              </select>
-              {room === "PNA" && seat && <span className="mt-1.5 block whitespace-normal break-words text-sm">{seatDisplayName(room, seat)}</span>}
-            </label>
+            <div key={room} className="min-w-0 space-y-3 rounded-xl border border-line p-3">
+              <p className="font-semibold">{i?room:"Country for UNSC, UNHRC, WHO & UN Women"}</p>
+              <label className="block text-sm font-semibold">First Choice *
+                <select className="field mt-2 w-full" required value={options.includes(seat)?seat:""} onChange={e=>changeChoice(e.target.value,false)}>
+                  <option value="">{options.length?"Choose…":"No availability"}</option>
+                  {options.map(x=><option key={x} value={x}>{seatDisplayName(room,x)}</option>)}
+                </select>
+              </label>
+              {room==="PNA"&&seat&&<p className="break-words text-sm">{seatDisplayName(room,seat)}</p>}
+              <label className="block text-sm font-semibold">Second Choice (optional)
+                <select className="field mt-2 w-full" value={second} disabled={!seat} onChange={e=>changeChoice(e.target.value,true)}>
+                  <option value="">No second choice</option>
+                  {second&&!options.includes(second)&&<option value={second}>{seatDisplayName(room,second)} (preference)</option>}
+                  {options.filter(x=>x!==seat).map(x=><option key={x} value={x}>{seatDisplayName(room,x)}</option>)}
+                </select>
+              </label>
+            </div>
           );
         })}
       </div>
+      <p className="text-sm text-mute">Only the first choices are held. Second choices are backup preferences and do not reserve extra allocations.</p>
       {collectContacts && <p className="text-sm text-slate">Enter the CNIC or B-Form number for every delegate. A parent or guardian's email and WhatsApp can be used if needed. Identity details are restricted to authorised administrators and are not printed on passes or emailed.</p>}
       {team.members.map((m, i) => {
         const update = (patch: Partial<typeof m>) =>
@@ -395,7 +382,7 @@ export default function Institutional({ now, ambassadorCode="", setAmbassadorCod
                 {m.committee} · {m.seat}
               </strong>
               <br />
-              {m.name} · Age {m.age} {m.number && "· " + m.number}
+              {m.name} · Age {m.age} {m.number && "· " + m.number}{m.secondChoice&&<><br/>Second Choice: {seatDisplayName(m.committee,m.secondChoice)} (backup only)</>}
             </p>
           ))}
           <AmbassadorCode value={ambassadorCode} change={setAmbassadorCode}/>

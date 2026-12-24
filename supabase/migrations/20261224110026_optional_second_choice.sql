@@ -1,0 +1,1 @@
+alter table public.registrations add column second_choice text check (second_choice is null or char_length(second_choice) between 1 and 120); comment on column public.registrations.second_choice is 'Optional backup preference only. Does not allocate, hold or reserve a seat.';

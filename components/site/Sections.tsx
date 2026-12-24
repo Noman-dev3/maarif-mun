@@ -40,9 +40,9 @@ export function Ambassador() {
         <p className="mt-2 text-sm">Every paid delegate counts towards your tier. All tiers include a Certificate of Appreciation.</p>
         <dl className="my-4 grid gap-2 md:grid-cols-3">
           {[
-            ["Tier 3", "7–13", "1 delegation", "50% off registration", ""],
-            ["Tier 2", "14–20", "2 delegations", "Free registration", "1 observer pass"],
-            ["Tier 1", "21+", "3+ delegations", "Free registration", "2 observer passes and an Instagram shout-out on our page and stories"],
+            ["Tier 3", "7–13", "1 delegation", "15% off registration", ""],
+            ["Tier 2", "14–20", "2 delegations", "30% off registration", "1 observer pass"],
+            ["Tier 1", "21+", "3+ delegations", "50% off registration", "2 observer passes and an Instagram shout-out on our page and stories"],
           ].map(([tier, count, groups, benefit, extra]) => (
             <div key={tier} className="reward rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm">
               <dt className="font-semibold text-gold">{tier} · {benefit}</dt>

@@ -268,7 +268,7 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
           {editing&&draft?<><Roster team={draft} change={setDraft} school={reg.reg_type==="School Delegate"} committees={content.committees.map(c=>({...c,seats:c.seats.filter(s=>{const held=seatMap.get(c.id+":"+s.name);return !held||held.reg?.id===reg.id||held.status==="available"})}))}/>
           <Btn disabled={!!busy} onClick={()=>act("editTeam",{team:draft,version:editVersion},"Roster updated")}>Save all seven</Btn>
           <Btn onClick={()=>setEditing(false)}>Discard edits</Btn></>:<>
-          {reg.delegation.members.map(m=><p className="break-words border-b border-line pb-2 text-sm" key={m.committee}><strong>{m.committee} · {m.seat}</strong><br/>{m.name} · Age {m.age} {m.number&&"· "+m.number}</p>)}
+          {reg.delegation.members.map(m=><p className="break-words border-b border-line pb-2 text-sm" key={m.committee}><strong>{m.committee} · {m.seat}</strong><br/>{m.name} · Age {m.age} {m.number&&"· "+m.number}{m.secondChoice&&<><br/>Second Choice: {m.secondChoice} (backup only)</>}</p>)}
           {can("admin")&& (payable||st==="paid")&&<Btn disabled={!!busy} onClick={()=>{setDraft(reg.delegation);setEditVersion(reg.updated_at);setEditing(true)}}>Edit members & allocations</Btn>}
           {can("admin")&&<PrivateDelegateDetails key={reg.id} id={reg.id}/>}
           {can("admin")&&st!=="cancelled"&&<Btn variant="danger" disabled={!!busy} onClick={()=>{if(window.confirm("Cancel "+reg.ref+" and release all seven seats? No refund will be issued automatically."))void act("cancelTeam",{version:reg.updated_at},"Delegation cancelled")}}>Cancel delegation</Btn>}
@@ -306,7 +306,8 @@ function Detail({ reg, onClose }: { reg: Registration | null; onClose: () => voi
             {!reg.delegation && row("Age", reg.age)}
             {row("Type", reg.reg_type)}
             {row("Committee", reg.committee)}
-            {!reg.delegation && row("Seat", reg.seat)}
+            {!reg.delegation && row("First Choice / allocation", reg.seat)}
+            {!reg.delegation && reg.second_choice && row("Second Choice (backup only)",reg.second_choice)}
             {row("Registered", fmtDate(reg.created_at))}
             {row("Experience", <span className="whitespace-pre-line font-normal">{reg.experience}</span>)}
           </dl>

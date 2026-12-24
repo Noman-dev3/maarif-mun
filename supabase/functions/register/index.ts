@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   const f = {
     fullName: tidy(clean(body.fullName, 120)), email: clean(body.email, 254).toLowerCase(), whatsapp: clean(body.whatsapp, 32),
     institution: team ? teamInstitution(team.kind, body.regType === "School Delegate", clean(body.institution,160), clean(body.campus,160)) : tidy(clean(body.institution, 160)), category: observer ? "Observer" : "Delegate", regType: clean(body.regType, 40),
-    committee: clean(body.committee, 20), seat: clean(body.seat, 120), experience: clean(body.experience, 2000),
+    committee: clean(body.committee, 20), seat: clean(body.seat, 120), experience: clean(body.experience, 2000), secondChoice: team||observer?"":clean(body.secondChoice,120),
   };
   if (clean(body.botcheck, 10)) return fail("Rejected", 400);
   if (team && !f.institution) return fail("Enter the institution and campus for this delegation.");
@@ -76,6 +76,7 @@ Deno.serve(async (req) => {
     f.committee="Delegation";
     f.seat=team.members[0].seat;
     f.experience="";
+    for(const m of team.members) if(m.secondChoice && !data.committees?.find(c=>c.id===m.committee)?.seats.some(x=>x.name===m.secondChoice&&x.delegationOnly===true))return fail("Select a valid second-choice allocation.");
     for(const m of team.members) if(!data.committees?.find(c=>c.id===m.committee)?.seats.some(x=>x.name===m.seat && x.delegationOnly === true))return fail("A selected allocation is unavailable. Please review your selections.",409,"seat_taken");
   } else if (observer) {
     f.committee = "Observer";
@@ -86,6 +87,7 @@ Deno.serve(async (req) => {
     const selected = committee?.seats.find((s) => s.name === f.seat);
     if (selected?.delegationOnly) return fail("This choice is unavailable. Choose another allocation.", 409, "seat_taken");
     if (!selected) return fail("That committee or seat does not exist.");
+    if(f.secondChoice && (f.secondChoice===f.seat || !committee?.seats.some(s=>s.name===f.secondChoice&&!s.delegationOnly)))return fail("Choose a valid, different second choice.");
   }
 
   // optional Cloudflare Turnstile
@@ -165,7 +167,7 @@ Deno.serve(async (req) => {
     const ref = team ? prefix+"D-"+crypto.randomUUID().slice(0,8).toUpperCase() : `${prefix}${Math.floor(1000 + Math.random() * 9000)}${attempt > 3 ? Math.floor(Math.random() * 10) : ""}`;
     const registration = {
       ambassador_code_input: observer ? null : clean(body.ambassadorCode,80) || null,
-      delegation:team?cleanTeam(team):null, maarif_student_number:team?null:studentNumber || null,
+      delegation:team?cleanTeam(team):null, second_choice:f.secondChoice||null, maarif_student_number:team?null:studentNumber || null,
       policies_accepted_at: new Date().toISOString(), policy_version: version, accepted_policies: policies,
       ref, age, full_name: f.fullName, email: f.email, email_key: key, whatsapp: f.whatsapp, institution: f.institution, category: f.category,
       reg_type: observer ? (rateType === "school" ? "Maarif Observer" : "Non-Maarif Observer") : delegateType,

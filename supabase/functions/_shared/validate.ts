@@ -132,7 +132,7 @@ export function studentNumberError(value: string): string {
 
 export const sharedRooms = ["UNSC","UNHRC","WHO","UNW"];
 export const rooms = [...sharedRooms,"FIFA","PNA","CC"];
-export type Member = {committee:string;seat:string;name:string;age:number;number:string;cnic?:string;email?:string;whatsapp?:string};
+export type Member = {committee:string;seat:string;name:string;age:number;number:string;secondChoice?:string;cnic?:string;email?:string;whatsapp?:string};
 export type Team = {name:string; members:Member[]; kind?:"private"|"institutional"};
 
 // Previously submitted delegations have no kind and retain their stored campus.
@@ -151,6 +151,8 @@ export function teamProblem(team:Team,school:boolean){
  const names=new Set(),numbers=new Set();
  for(const [i,m] of team.members.entries()){
  if(!m || m.committee!==rooms[i] || typeof m.seat!=="string" || !m.seat.trim() || (i<4 && m.seat!==team.members[0].seat))return "Check the allocation for "+rooms[i]+".";
+ if(m.secondChoice!==undefined&&(typeof m.secondChoice!=="string"||m.secondChoice.length>120||!!m.secondChoice&&m.secondChoice===m.seat))return rooms[i]+": Choose a different second choice.";
+ if(i<4&&(m.secondChoice??"")!==(team.members[0].secondChoice??""))return "Use the same second-choice country in all four UN committees.";
  if(typeof m.name!=="string"||m.name.length>120||nameError(m.name)||!Number.isInteger(m.age)||m.age<12||m.age>20)return rooms[i]+": Enter a full name and age from 12 to 20.";
  const key=tidy(m.name).toLowerCase()+"|"+m.age;
  if(names.has(key))return "Each delegate must be a different student.";
@@ -161,7 +163,7 @@ export function teamProblem(team:Team,school:boolean){
  return "";
 }
 export function cleanTeam(team:Team):Team {
- return {...(team.kind ? {kind:team.kind} : {}),name:tidy(team.name),members:team.members.map(({name,age,committee,seat,number})=>({name:tidy(name),age,committee,seat,number:number.trim()}))};
+ return {...(team.kind ? {kind:team.kind} : {}),name:tidy(team.name),members:team.members.map(({name,age,committee,seat,number,secondChoice})=>({name:tidy(name),age,committee,seat,number:number.trim(),...(secondChoice?{secondChoice:secondChoice.trim()}:{})}))};
 }
 
 /** New registrations only; legacy rosters can still be reviewed and edited. */
